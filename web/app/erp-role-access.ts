@@ -91,3 +91,10 @@ export function canManageHealthcareRequirements(
 ): boolean {
   return hasRole(role, HEALTHCARE_REQUIREMENT_ROLES);
 }
+
+export function canSetHealthcarePreferredHospital(
+  role: UserRole | null | undefined,
+): boolean {
+  return hasRole(role, MANAGEMENT_ROLES);
+}
+
