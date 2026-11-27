@@ -2843,3 +2843,136 @@ Las decisiones API/RBAC no se reabren en implementación por defecto. Un
 conflicto real con el repositorio, migration safety o seguridad tenant obliga a
 STOP, documentar evidencia y obtener una decisión revisada antes de ampliar o
 debilitar el contrato.
+
+---
+
+## HC-01A.2C - Preferred Hospital Frontend Integration
+
+### Status
+
+- Implementation: IN PROGRESS.
+- Date: 2026-11-27.
+- Backend dependency: HC-01A.2B, PR #304.
+- Authorization: EX-001.
+- Base commit: 5c310a8.
+
+### Architecture
+
+- Extend the existing Doctors page.
+- Introduce a dedicated DoctorHospitalAffiliations
+  business component.
+- Introduce a typed healthcare-affiliations HTTP service.
+- Reuse existing UI components and authenticated API client.
+- Keep preference business rules in the backend.
+- This section supersedes older preference-specific
+  limitations only. Other domain rules remain unchanged.
+
+### API contract
+
+Read affiliated hospitals:
+
+GET /healthcare/doctors/:doctorId/hospitals
+
+Query parameters:
+
+- page
+- pageSize
+- status: ACTIVE | INACTIVE | ALL
+- search: optional
+
+The response contains items and pagination.
+
+Each affiliation includes:
+
+- id
+- doctorId
+- hospitalId
+- isActive
+- isPreferred
+- hospital compact representation
+
+Set preferred affiliation:
+
+POST /healthcare/doctor-hospital-affiliations/:affiliationId/prefer
+
+- HTTP 200 on success.
+- No request body required.
+- Use the affiliation ID, not the hospital ID.
+- Never send companyId as an authorization input.
+
+### Authorization
+
+- Read: ADMIN, MANAGER, SALES, WAREHOUSE.
+- Write preference: ADMIN, MANAGER.
+- Unknown or unresolved roles: deny mutation.
+- Backend authorization remains authoritative.
+
+### UI behavior
+
+- Load affiliations when opening doctor detail.
+- Preserve the existing doctor detail functionality.
+- Support pagination and effective affiliation status.
+- Include historical affiliations using status ALL.
+- Display an explicit preferred indicator.
+- Hide preference mutation for unauthorized roles.
+- Prevent selection of inactive doctors, hospitals
+  or affiliations.
+- Require explicit confirmation.
+- Disable repeated submissions during mutation.
+- Refresh affiliation data after successful mutation.
+- Do not apply optimistic preference changes.
+- Do not infer global absence of preference from
+  an incomplete page or filtered result.
+- Ignore stale responses after changing or closing
+  the selected doctor.
+
+### Error handling
+
+- 403: deny operation and display permission feedback.
+- 404: display unavailable resource feedback and refresh.
+- 409: display conflict feedback and refresh relevant data.
+- Network or server error: preserve confirmed state
+  and allow safe recovery.
+- A failed refresh after a successful mutation must
+  not be reported as a failed mutation.
+- If mutation outcome is uncertain, refresh before retrying.
+
+### Testing requirements
+
+- Read and render paginated affiliations.
+- Render preferred and non-preferred affiliations.
+- Render empty, loading and error states.
+- Verify all four Healthcare roles.
+- Reject inactive affiliation and endpoint actions.
+- Verify confirmation and cancellation.
+- Verify correct affiliation ID in POST.
+- Prevent duplicate submissions.
+- Refresh server state after successful mutation.
+- Handle forbidden, not found and conflict responses.
+- Handle refresh failure after successful mutation.
+- Ignore stale asynchronous responses.
+- Preserve existing doctor workflows.
+- Verify keyboard accessibility and responsive layout.
+
+### Quality gates
+
+- Focused frontend tests.
+- Existing Doctors page regression tests.
+- Full frontend test suite.
+- TypeScript typecheck.
+- ESLint.
+- Production build.
+- Manual QA with all four roles.
+- Multi-tenant and authorization review.
+- Git diff check.
+- GitHub CI and human code review.
+
+### Out of scope
+
+- Backend changes.
+- Prisma schema changes or migrations.
+- Affiliation creation or lifecycle mutations.
+- Manual preference removal.
+- Healthcare Case automatic hospital selection.
+- Feature flag activation.
+- Production deployment.

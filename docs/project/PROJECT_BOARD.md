@@ -4038,3 +4038,84 @@ sprint.
 Fuera: `IN_PREPARATION`, reopen, mutación de items `PREPARED`, lotes/seriales,
 reserva física, Inventory Movement, Dispatch/Custody/Return y arquitectura no
 relacionada. No se asignan SP, Forecast ni Commitment.
+
+---
+
+## HC-01A.2C - Preferred Hospital UI
+
+### Ticket information
+
+| Field | Value |
+|-------|-------|
+| Module | Healthcare |
+| Type | Frontend Feature |
+| Priority | High |
+| Status | IN PROGRESS |
+| Story Points | 5 - Preliminary |
+| Dependency | HC-01A.2B |
+| Dependency status | MERGED - PR #304 |
+| Base commit | 5c310a8 |
+| Authorization | EX-001 |
+| Start date | 2026-11-27 |
+
+### Objective
+
+Integrate preferred hospital management into the
+existing doctor detail interface.
+
+### Definition of Ready
+
+- [x] Backend dependency merged.
+- [x] API contract verified.
+- [x] Frontend architecture reviewed.
+- [x] Business rules defined.
+- [x] Acceptance criteria defined.
+- [x] Development authorization approved.
+- [x] Local development branch created.
+
+### Acceptance criteria
+
+- [ ] AC-01: Load doctor hospital affiliations.
+- [ ] AC-02: Display preferred hospital indicator.
+- [ ] AC-03: Confirm and execute preference changes.
+- [ ] AC-04: Enforce role-based UI permissions.
+- [ ] AC-05: Refresh authoritative server state.
+- [ ] AC-06: Prevent inactive resource selection.
+- [ ] AC-07: Handle API and network errors.
+- [ ] AC-08: Support empty states.
+- [ ] AC-09: Preserve existing doctor detail UX.
+- [ ] AC-10: Respect server-side pagination.
+
+### Definition of Done
+
+- [ ] Functional and technical documentation reviewed.
+- [ ] Typed affiliation HTTP service implemented.
+- [ ] Business component implemented.
+- [ ] Doctors page integration completed.
+- [ ] Focused frontend tests passed.
+- [ ] Full frontend regression suite passed.
+- [ ] TypeScript typecheck passed.
+- [ ] ESLint passed.
+- [ ] Production build passed.
+- [ ] Manual QA for all four roles completed.
+- [ ] Security and multi-tenant review completed.
+- [ ] Git diff check passed.
+- [ ] Code review approved.
+- [ ] GitHub CI passed.
+- [ ] Human-approved merge completed.
+- [ ] Final documentation synchronized.
+- [ ] EX-001 exception closed.
+
+### References
+
+- docs/modules/healthcare/DOCTORS_HOSPITALS.md
+- docs/modules/healthcare/DOCTORS_HOSPITALS_TECHNICAL_DESIGN.md
+- docs/engineering/BRANCH_AND_STABILIZATION_POLICY.md
+
+### Constraints
+
+- No backend changes or migrations.
+- No feature flag activation or deployment.
+- No unrelated refactoring.
+- General stabilization freeze remains active.
+- Forecast and commitment dates are not assigned.

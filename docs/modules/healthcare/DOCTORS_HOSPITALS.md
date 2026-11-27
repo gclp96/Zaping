@@ -3282,3 +3282,59 @@ Payer
 ni limitar al Doctor a una sola institución.
 
 > **Doctor define quién participa profesionalmente; Hospital define dónde ocurre la operación; Customer define con quién existe la relación comercial; Payer define quién asume económicamente el caso. Zaping debe conectar estas identidades sin confundirlas.**
+
+---
+
+## HC-01A.2C - Preferred Hospital UI
+
+### Status
+
+- Backend: HC-01A.2B MERGED (PR #304).
+- Frontend: IN PROGRESS.
+- Authorization: EX-001.
+- Date: 2026-11-27.
+
+### Purpose
+
+Allow authorized users to consult and designate a
+preferred hospital for a doctor within Healthcare.
+
+### Business rules
+
+- A doctor may have zero or one preferred hospital.
+- Preference belongs to the Doctor-Hospital affiliation.
+- Doctor, hospital and affiliation must be active.
+- Selecting another preferred hospital replaces the previous preference.
+- Backend is the authoritative source of preference state.
+- Deactivation clears the affected preference.
+- Reactivation does not restore a previous preference automatically.
+- Preference does not modify existing Healthcare Cases.
+- Preference does not create affiliations implicitly.
+
+### Functional scope
+
+- Display affiliated hospitals in the doctor detail.
+- Identify the preferred hospital.
+- Allow explicit preference selection.
+- Require confirmation before changing preference.
+- Refresh affiliation data after successful mutation.
+- Support loading, empty, error and pagination states.
+- Preserve historical affiliations.
+
+### Permissions
+
+| Operation | ADMIN | MANAGER | SALES | WAREHOUSE |
+|-----------|-------|---------|-------|-----------|
+| Read affiliations | Allow | Allow | Allow | Allow |
+| Read preference | Allow | Allow | Allow | Allow |
+| Set preference | Allow | Allow | Deny | Deny |
+
+### Out of scope
+
+- New affiliation creation or lifecycle UI.
+- Manual preference removal.
+- Automatic hospital selection in Healthcare Cases.
+- Backend modifications.
+- Database migrations.
+- Feature flag activation.
+- Production deployment.
