@@ -30,19 +30,21 @@ type Props = {
   doctorId: string;
   doctorIsActive: boolean;
   role: UserRole | null | undefined;
+  onMutationPendingChange?: (pending: boolean) => void;
+  onMutationSettled?: (doctorId: string) => Promise<void>;
 };
 
 type LoadResult =
   | {
-      key: string;
-      status: 'success';
-      data: HealthcareAffiliationListResponse;
-    }
+    key: string;
+    status: 'success';
+    data: HealthcareAffiliationListResponse;
+  }
   | {
-      key: string;
-      status: 'error';
-      message: string;
-    };
+    key: string;
+    status: 'error';
+    message: string;
+  };
 
 const PAGE_SIZE = 10;
 
@@ -61,7 +63,10 @@ function AffiliationsContent({
   doctorId,
   doctorIsActive,
   role,
+  onMutationPendingChange,
+  onMutationSettled,
 }: Props) {
+
   const headingId = useId();
 
   const [query, setQuery] =
@@ -74,34 +79,34 @@ function AffiliationsContent({
   const [searchInput, setSearchInput] = useState('');
   const [attempt, setAttempt] = useState(0);
 
-const [pendingAffiliation, setPendingAffiliation] =
-  useState<HealthcareDoctorHospitalAffiliation | null>(null);
+  const [pendingAffiliation, setPendingAffiliation] =
+    useState<HealthcareDoctorHospitalAffiliation | null>(null);
 
-const [saving, setSaving] = useState(false);
-const [mutationDenied, setMutationDenied] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [mutationDenied, setMutationDenied] = useState(false);
 
-const [feedback, setFeedback] = useState<{
-  type: 'success' | 'error';
-  message: string;
-} | null>(null);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
 
-const mountedRef = useRef(false);
-const savingRef = useRef(false);
+  const mountedRef = useRef(false);
+  const savingRef = useRef(false);
 
-const pendingRef =
-  useRef<HealthcareDoctorHospitalAffiliation | null>(null);
+  const pendingRef =
+    useRef<HealthcareDoctorHospitalAffiliation | null>(null);
 
-const canSetPreference =
-  canSetHealthcarePreferredHospital(role) &&
-  !mutationDenied;
+  const canSetPreference =
+    canSetHealthcarePreferredHospital(role) &&
+    !mutationDenied;
 
-useEffect(() => {
-  mountedRef.current = true;
+  useEffect(() => {
+    mountedRef.current = true;
 
-  return () => {
-    mountedRef.current = false;
-  };
-}, []);
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
 
   const [result, setResult] =
@@ -162,168 +167,176 @@ useEffect(() => {
     };
   }, [doctorId, query, requestKey]);
 
-function changeStatus(
-  status: HealthcareAffiliationStatus,
-) {
-  if (savingRef.current || pendingRef.current) return;
-
-  setQuery((current) => ({
-    ...current,
-    status,
-    page: 1,
-  }));
-
-  setAttempt((current) => current + 1);
-}
-
-function applySearch() {
-  if (savingRef.current || pendingRef.current) return;
-
-  const search = searchInput.trim();
-
-  setQuery((current) => ({
-    page: 1,
-    pageSize: current.pageSize,
-    status: current.status,
-    ...(search ? { search } : {}),
-  }));
-
-  setAttempt((current) => current + 1);
-}
-
-function changePage(page: number) {
-  if (savingRef.current || pendingRef.current) return;
-
-  setQuery((current) => ({
-    ...current,
-    page,
-  }));
-
-  setAttempt((current) => current + 1);
-}
-
-function retry() {
-  if (savingRef.current || pendingRef.current) return;
-
-  setAttempt((current) => current + 1);
-}
-
-function isEligible(
-  affiliation: HealthcareDoctorHospitalAffiliation,
-): boolean {
-  return (
-    canSetPreference &&
-    doctorIsActive &&
-    affiliation.doctorId === doctorId &&
-    affiliation.isActive &&
-    affiliation.hospital.isActive &&
-    !affiliation.isPreferred
-  );
-}
-
-function openPreferenceDialog(
-  affiliation: HealthcareDoctorHospitalAffiliation,
-) {
-  if (
-    savingRef.current ||
-    loading ||
-    !isEligible(affiliation)
+  function changeStatus(
+    status: HealthcareAffiliationStatus,
   ) {
-    return;
+    if (savingRef.current || pendingRef.current) return;
+
+    setQuery((current) => ({
+      ...current,
+      status,
+      page: 1,
+    }));
+
+    setAttempt((current) => current + 1);
   }
 
-  setFeedback(null);
-  pendingRef.current = affiliation;
-  setPendingAffiliation(affiliation);
-}
+  function applySearch() {
+    if (savingRef.current || pendingRef.current) return;
 
-function closePreferenceDialog() {
-  if (savingRef.current) return;
+    const search = searchInput.trim();
 
-  pendingRef.current = null;
-  setPendingAffiliation(null);
-}
+    setQuery((current) => ({
+      page: 1,
+      pageSize: current.pageSize,
+      status: current.status,
+      ...(search ? { search } : {}),
+    }));
 
-async function confirmPreference() {
-  const target = pendingRef.current;
-
-  if (
-    !target ||
-    savingRef.current ||
-    loading ||
-    !isEligible(target)
-  ) {
-    return;
+    setAttempt((current) => current + 1);
   }
 
-  savingRef.current = true;
-  pendingRef.current = null;
+  function changePage(page: number) {
+    if (savingRef.current || pendingRef.current) return;
 
-  setSaving(true);
-  setFeedback(null);
+    setQuery((current) => ({
+      ...current,
+      page,
+    }));
 
-  try {
-    await setPreferredHospital(target.id);
+    setAttempt((current) => current + 1);
+  }
 
-    if (!mountedRef.current) return;
+  function retry() {
+    if (savingRef.current || pendingRef.current) return;
 
-    setFeedback({
-      type: 'success',
-      message:
-        'El servidor confirmó el cambio de hospital preferido.',
-    });
-  } catch (error: unknown) {
-    if (!mountedRef.current) return;
+    setAttempt((current) => current + 1);
+  }
 
-    const status = getApiErrorStatus(error);
+  function isEligible(
+    affiliation: HealthcareDoctorHospitalAffiliation,
+  ): boolean {
+    return (
+      canSetPreference &&
+      doctorIsActive &&
+      affiliation.doctorId === doctorId &&
+      affiliation.isActive &&
+      affiliation.hospital.isActive &&
+      !affiliation.isPreferred
+    );
+  }
 
-    let message: string;
-
-    switch (status) {
-      case 401:
-        message =
-          'La sesión ya no es válida. Verifica tu sesión.';
-        break;
-
-      case 403:
-        setMutationDenied(true);
-        message =
-          'No tienes permisos para modificar el hospital preferido.';
-        break;
-
-      case 404:
-        message =
-          'La afiliación ya no está disponible.';
-        break;
-
-      case 409:
-        message =
-          'El estado de la afiliación cambió. Revisa los datos actualizados.';
-        break;
-
-      default:
-        message =
-          'No fue posible confirmar el resultado de la operación. Revisa el estado actualizado antes de volver a intentarlo.';
-        break;
+  function openPreferenceDialog(
+    affiliation: HealthcareDoctorHospitalAffiliation,
+  ) {
+    if (
+      savingRef.current ||
+      loading ||
+      !isEligible(affiliation)
+    ) {
+      return;
     }
 
-    setFeedback({
-      type: 'error',
-      message,
-    });
-  } finally {
-    savingRef.current = false;
-
-    if (mountedRef.current) {
-      setSaving(false);
-      setPendingAffiliation(null);
-
-      // Refresh authoritative state after success
-      // or an uncertain mutation outcome.
-      setAttempt((current) => current + 1);
-    }
+    setFeedback(null);
+    pendingRef.current = affiliation;
+    setPendingAffiliation(affiliation);
   }
-}
+
+  function closePreferenceDialog() {
+    if (savingRef.current) return;
+
+    pendingRef.current = null;
+    setPendingAffiliation(null);
+  }
+
+  async function confirmPreference() {
+    const target = pendingRef.current;
+
+    if (
+      !target ||
+      savingRef.current ||
+      loading ||
+      !isEligible(target)
+    ) {
+      return;
+    }
+
+    savingRef.current = true;
+    pendingRef.current = null;
+
+    setSaving(true);
+    onMutationPendingChange?.(true);
+    setFeedback(null);
+
+    try {
+      await setPreferredHospital(target.id);
+
+      if (!mountedRef.current) return;
+
+      setFeedback({
+        type: 'success',
+        message:
+          'El servidor confirmó el cambio de hospital preferido.',
+      });
+    } catch (error: unknown) {
+      if (!mountedRef.current) return;
+
+      const status = getApiErrorStatus(error);
+
+      let message: string;
+
+      switch (status) {
+        case 401:
+          message =
+            'La sesión ya no es válida. Verifica tu sesión.';
+          break;
+
+        case 403:
+          setMutationDenied(true);
+          message =
+            'No tienes permisos para modificar el hospital preferido.';
+          break;
+
+        case 404:
+          message =
+            'La afiliación ya no está disponible.';
+          break;
+
+        case 409:
+          message =
+            'El estado de la afiliación cambió. Revisa los datos actualizados.';
+          break;
+
+        default:
+          message =
+            'No fue posible confirmar el resultado de la operación. Revisa el estado actualizado antes de volver a intentarlo.';
+          break;
+      }
+
+      setFeedback({
+        type: 'error',
+        message,
+      });
+
+    } finally {
+      try {
+        if (mountedRef.current) {
+          await onMutationSettled?.(doctorId);
+        }
+      } finally {
+        savingRef.current = false;
+
+        if (mountedRef.current) {
+          setSaving(false);
+          setPendingAffiliation(null);
+          setAttempt((current) => current + 1);
+        }
+
+        onMutationPendingChange?.(false);
+      }
+    }
+
+  }
 
   return (
     <section
@@ -526,7 +539,11 @@ async function confirmPreference() {
                 size="sm"
                 variant="outline"
                 aria-label="Página anterior de afiliaciones"
-                disabled={data.pagination.page <= 1}
+                disabled={
+                  saving ||
+                  pendingAffiliation !== null ||
+                  data.pagination.page <= 1
+                }
                 onClick={() =>
                   changePage(data.pagination.page - 1)
                 }
@@ -546,8 +563,9 @@ async function confirmPreference() {
                 variant="outline"
                 aria-label="Página siguiente de afiliaciones"
                 disabled={
-                  data.pagination.page >=
-                  data.pagination.totalPages
+                  saving ||
+                  pendingAffiliation !== null ||
+                  data.pagination.page >= data.pagination.totalPages
                 }
                 onClick={() =>
                   changePage(data.pagination.page + 1)

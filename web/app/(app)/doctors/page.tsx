@@ -8,6 +8,7 @@ import {
   canEditHealthcareMasters,
   canManageHealthcareMasterLifecycle,
 } from '@/app/erp-role-access';
+import DoctorHospitalAffiliations from '@/app/components/business/DoctorHospitalAffiliations';
 import HealthcareDuplicateReviewDialog, {
   type HealthcareDoctorDuplicateCandidate,
 } from '@/app/components/business/HealthcareDuplicateReviewDialog';
@@ -231,6 +232,25 @@ export default function DoctorsPage() {
   const [form, setForm] = useState<DoctorForm>(emptyDoctorForm);
   const [formErrors, setFormErrors] = useState<DoctorFormErrors>({});
   const [saving, setSaving] = useState(false);
+  const [
+    affiliationMutationPending,
+    setAffiliationMutationPending,
+  ] = useState(false);
+
+  const [
+    affiliationDoctorRefreshError,
+    setAffiliationDoctorRefreshError,
+  ] = useState('');
+
+  const affiliationMutationPendingRef = useRef(false);
+
+  const handleAffiliationMutationPendingChange = useCallback(
+    (pending: boolean) => {
+      affiliationMutationPendingRef.current = pending;
+      setAffiliationMutationPending(pending);
+    },
+    [],
+  );
   const [pendingDuplicate, setPendingDuplicate] =
     useState<PendingDoctorDuplicate | null>(null);
   const [duplicateError, setDuplicateError] = useState('');
@@ -307,7 +327,10 @@ export default function DoctorsPage() {
   }
 
   function closeModal(force = false) {
-    if (saving && !force) {
+    if (
+      affiliationMutationPendingRef.current ||
+      (saving && !force)
+    ) {
       return;
     }
 
@@ -316,13 +339,15 @@ export default function DoctorsPage() {
     setSelectedDoctor(null);
     setDoctorDetail(null);
     setModalError('');
+    setAffiliationDoctorRefreshError('');
     setFormErrors({});
     setPendingDuplicate(null);
     setDuplicateError('');
   }
 
+
   function openCreateModal() {
-    if (!canEdit) {
+    if (!canEdit || affiliationMutationPendingRef.current) {
       return;
     }
 
@@ -335,6 +360,10 @@ export default function DoctorsPage() {
   }
 
   async function openDoctor(doctor: Doctor, mode: 'view' | 'edit') {
+    if (affiliationMutationPendingRef.current) {
+      return;
+    }
+
     if (mode === 'edit' && !canEdit) {
       return;
     }
@@ -356,6 +385,7 @@ export default function DoctorsPage() {
       }
 
       setDoctorDetail(response.data);
+      setAffiliationDoctorRefreshError('');
       if (mode === 'edit') {
         setForm({
           firstName: response.data.firstName,
@@ -379,6 +409,44 @@ export default function DoctorsPage() {
       }
     }
   }
+
+async function refreshAffiliationDoctor(
+  doctorId: string,
+): Promise<void> {
+  if (
+    modalMode !== 'view' ||
+    selectedDoctor?.id !== doctorId
+  ) {
+    return;
+  }
+
+  const requestId = modalRequestId.current;
+
+  try {
+    const response = await api.get<DoctorDetail>(
+      `/healthcare/doctors/${doctorId}`,
+    );
+
+    if (requestId !== modalRequestId.current) {
+      return;
+    }
+
+    setDoctorDetail(response.data);
+    setSelectedDoctor(response.data);
+    setAffiliationDoctorRefreshError('');
+  } catch (error: unknown) {
+    if (requestId !== modalRequestId.current) {
+      return;
+    }
+
+    setAffiliationDoctorRefreshError(
+      getApiErrorMessage(
+        error,
+        'No fue posible actualizar el estado del médico.',
+      ),
+    );
+  }
+}
 
   async function saveDoctor() {
     if (!canEdit || saving || modalMode === 'view') {
@@ -685,7 +753,13 @@ export default function DoctorsPage() {
         )}
       </PageContainer>
 
-      <Modal isOpen={modalMode !== null} onClose={closeModal} title={modalTitle}>
+
+      <Modal
+        isOpen={modalMode !== null}
+        onClose={closeModal}
+        title={modalTitle}
+        dismissible={!affiliationMutationPending}
+      >
         {modalLoading ? (
           <Loading message="Cargando médico..." />
         ) : modalError && modalMode !== 'create' && !doctorDetail ? (
@@ -708,8 +782,49 @@ export default function DoctorsPage() {
               </Button>
             ) : null}
           </div>
+
+
         ) : modalMode === 'view' && doctorDetail ? (
-          <DoctorDetailContent doctor={doctorDetail} />
+          <>
+            <DoctorDetailContent doctor={doctorDetail} />
+
+            {affiliationDoctorRefreshError ? (
+              <div className="space-y-3 rounded-lg border border-yellow-200 bg-yellow-50 p-4">
+                <p role="alert" className="text-sm text-yellow-900">
+                  El estado del médico no está actualizado.
+                  Las modificaciones de preferencia están
+                  temporalmente deshabilitadas.
+                  {' '}
+                  {affiliationDoctorRefreshError}
+                </p>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={affiliationMutationPending}
+                  onClick={() => void openDoctor(doctorDetail, 'view')}
+                >
+                  Actualizar médico
+                </Button>
+              </div>
+            ) : null}
+
+            <DoctorHospitalAffiliations
+              doctorId={doctorDetail.id}
+              doctorIsActive={doctorDetail.isActive}
+              role={
+                affiliationDoctorRefreshError
+                  ? null
+                  : currentUserRole
+              }
+              onMutationPendingChange={
+                handleAffiliationMutationPendingChange
+              }
+              onMutationSettled={refreshAffiliationDoctor}
+            />
+          </>
+
         ) : modalMode === 'create' || (modalMode === 'edit' && doctorDetail) ? (
           <form
             aria-label={modalMode === 'edit' ? 'Editar médico' : 'Nuevo médico'}

@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -20,6 +21,11 @@ import {
   type UserRole,
 } from '@/app/auth-session';
 import { api } from '@/services/api';
+import type {
+  HealthcareAffiliationDetail,
+  HealthcareAffiliationListResponse,
+  HealthcareDoctorHospitalAffiliation,
+} from '@/services/healthcare-affiliations';
 
 import DoctorsPage from './page';
 
@@ -31,7 +37,9 @@ vi.mock('@/services/api', () => ({
   },
 }));
 
-vi.mock('@/services/errors', () => ({
+vi.mock('@/services/errors', async (importOriginal) => ({
+  getApiErrorStatus:
+    (await importOriginal<typeof import('@/services/errors')>()).getApiErrorStatus,
   getApiErrorMessage: (error: unknown, fallback: string) =>
     error instanceof Error ? error.message : fallback,
   isForbiddenError: (error: unknown) =>
@@ -70,6 +78,99 @@ const doctorDetail = {
   affiliationSummary: { active: 2, total: 3 },
 };
 
+const refreshedDoctorDetail = {
+  ...doctorDetail,
+  notes: 'Horario actualizado por el servidor.',
+};
+
+const preferredAffiliation: HealthcareDoctorHospitalAffiliation = {
+  id: 'affiliation-1',
+  companyId: 'company-1',
+  doctorId: doctor.id,
+  hospitalId: 'hospital-1',
+  isActive: true,
+  isPreferred: true,
+  notes: null,
+  createdAt: doctor.createdAt,
+  updatedAt: doctor.updatedAt,
+  hospital: {
+    id: 'hospital-1',
+    name: 'Hospital Central',
+    city: 'Hermosillo',
+    state: 'Sonora',
+    isActive: true,
+  },
+};
+
+const eligibleAffiliation: HealthcareDoctorHospitalAffiliation = {
+  ...preferredAffiliation,
+  id: 'affiliation-2',
+  hospitalId: 'hospital-2',
+  isPreferred: false,
+  hospital: {
+    ...preferredAffiliation.hospital,
+    id: 'hospital-2',
+    name: 'Hospital San José',
+  },
+};
+
+const historicalAffiliation: HealthcareDoctorHospitalAffiliation = {
+  ...eligibleAffiliation,
+  id: 'affiliation-3',
+  hospitalId: 'hospital-3',
+  isActive: false,
+  hospital: {
+    ...eligibleAffiliation.hospital,
+    id: 'hospital-3',
+    name: 'Hospital del Norte',
+  },
+};
+
+const affiliationsPage: HealthcareAffiliationListResponse = {
+  items: [preferredAffiliation, eligibleAffiliation, historicalAffiliation],
+  pagination: { page: 1, pageSize: 10, totalItems: 3, totalPages: 1 },
+};
+
+const updatedAffiliationsPage: HealthcareAffiliationListResponse = {
+  ...affiliationsPage,
+  items: [
+    { ...preferredAffiliation, isPreferred: false },
+    { ...eligibleAffiliation, isPreferred: true },
+    historicalAffiliation,
+  ],
+};
+
+const preferenceResponse: { data: HealthcareAffiliationDetail } = {
+  data: {
+    ...eligibleAffiliation,
+    isPreferred: true,
+    doctor: {
+      id: doctor.id,
+      firstName: doctor.firstName,
+      lastName: doctor.lastName,
+      specialty: doctor.specialty,
+      isActive: doctor.isActive,
+    },
+  },
+};
+
+const doctorDetailPath = `/healthcare/doctors/${doctor.id}`;
+const affiliationsPath = `${doctorDetailPath}/hospitals`;
+const affiliationQuery = { params: { page: 1, pageSize: 10, status: 'ALL' } };
+const preferenceAction = /establecer .+ como preferido/i;
+const doctorDialogName = 'Detalle del médico';
+const preferenceDialogName = 'Establecer hospital preferido';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 function authResponse(role: UserRole) {
   return {
     data: {
@@ -98,14 +199,20 @@ function pageResponse(items = [doctor], totalItems = items.length) {
   } as never;
 }
 
-function configureApi(role: UserRole = 'ADMIN', items = [doctor]) {
+function configureApi(
+  role: UserRole = 'ADMIN',
+  items = [doctor],
+  {
+    getDoctorDetail = async () => ({ data: doctorDetail }),
+    getAffiliations = async () => ({ data: affiliationsPage }),
+  } = {},
+) {
   vi.mocked(api.get).mockImplementation(async (url) => {
     const path = String(url);
     if (path === '/auth/me') return authResponse(role);
     if (path === '/healthcare/doctors') return pageResponse(items);
-    if (path === `/healthcare/doctors/${doctor.id}`) {
-      return { data: doctorDetail } as never;
-    }
+    if (path === doctorDetailPath) return (await getDoctorDetail()) as never;
+    if (path === affiliationsPath) return (await getAffiliations()) as never;
     if (path === `/healthcare/doctors/${inactiveDoctor.id}`) {
       return {
         data: {
@@ -151,6 +258,36 @@ function listCalls() {
   return vi
     .mocked(api.get)
     .mock.calls.filter(([url]) => String(url) === '/healthcare/doctors');
+}
+
+async function openDoctorAffiliations(user: ReturnType<typeof userEvent.setup>) {
+  render(<DoctorsPage />);
+  await screen.findByText('Ana Torres');
+  await openAction(user, 'Ana Torres', 'Ver detalle');
+  const dialog = within(await screen.findByRole('dialog', { name: doctorDialogName }));
+  await dialog.findByText(eligibleAffiliation.hospital.name);
+  return dialog;
+}
+
+function hospitalRow(dialog: ReturnType<typeof within>, name: string) {
+  const row = dialog.getByText(name).closest('li');
+  if (!row) throw new Error(`Missing affiliation row for ${name}`);
+  return within(row);
+}
+
+async function openPreferenceConfirmation(
+  user: ReturnType<typeof userEvent.setup>,
+  dialog: ReturnType<typeof within>,
+) {
+  await user.click(dialog.getByRole('button', {
+    name: `Establecer ${eligibleAffiliation.hospital.name} como preferido`,
+  }));
+  const confirmation = within(await screen.findByRole('dialog', {
+    name: preferenceDialogName,
+  }));
+  expect(confirmation.getByText(eligibleAffiliation.hospital.name)).toBeTruthy();
+  expect(api.post).not.toHaveBeenCalled();
+  return confirmation;
 }
 
 describe('DoctorsPage', () => {
@@ -320,6 +457,248 @@ describe('DoctorsPage', () => {
     expect(screen.queryByRole('menuitem', { name: 'Cambiar estado' })).toBeNull();
     expect(api.patch).not.toHaveBeenCalled();
     expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it.each(['ADMIN', 'MANAGER'] as const)(
+    'permite a %s consultar afiliaciones y confirmar el hospital preferido',
+    async (role) => {
+      const user = userEvent.setup();
+      const getAffiliations = vi.fn()
+        .mockResolvedValueOnce({ data: affiliationsPage })
+        .mockResolvedValue({ data: updatedAffiliationsPage });
+      configureApi(role, [doctor], { getAffiliations });
+      vi.mocked(api.post).mockResolvedValueOnce(preferenceResponse as never);
+
+      const dialog = await openDoctorAffiliations(user);
+      expect(api.get).toHaveBeenCalledWith(affiliationsPath, affiliationQuery);
+      expect(hospitalRow(dialog, preferredAffiliation.hospital.name)
+        .getByText('Preferido')).toBeTruthy();
+      const historical = hospitalRow(dialog, historicalAffiliation.hospital.name);
+      expect(historical.getByText('Inactivo')).toBeTruthy();
+      expect(historical.queryByRole('button', { name: preferenceAction })).toBeNull();
+      expect(api.post).not.toHaveBeenCalled();
+
+      const confirmation = await openPreferenceConfirmation(user, dialog);
+      await user.click(confirmation.getByRole('button', { name: 'Establecer preferido' }));
+
+      await waitFor(() => {
+        expect(hospitalRow(dialog, eligibleAffiliation.hospital.name)
+          .getByText('Preferido')).toBeTruthy();
+      });
+      expect(api.post).toHaveBeenCalledExactlyOnceWith(
+        '/healthcare/doctor-hospital-affiliations/affiliation-2/prefer',
+      );
+    },
+  );
+
+  it.each(['SALES', 'WAREHOUSE'] as const)(
+    'permite a %s consultar afiliaciones sin modificar la preferencia',
+    async (role) => {
+      const user = userEvent.setup();
+      configureApi(role);
+
+      const dialog = await openDoctorAffiliations(user);
+
+      expect(api.get).toHaveBeenCalledWith(affiliationsPath, affiliationQuery);
+      expect(hospitalRow(dialog, preferredAffiliation.hospital.name)
+        .getByText('Preferido')).toBeTruthy();
+      expect(hospitalRow(dialog, eligibleAffiliation.hospital.name)
+        .getByText('Activo')).toBeTruthy();
+      expect(hospitalRow(dialog, historicalAffiliation.hospital.name)
+        .getByText('Inactivo')).toBeTruthy();
+      expect(dialog.queryByRole('button', { name: preferenceAction })).toBeNull();
+      expect(api.post).not.toHaveBeenCalled();
+    },
+  );
+
+  it('cierra con Escape sólo la confirmación y conserva el detalle sin POST', async () => {
+    const user = userEvent.setup();
+    configureApi();
+    const dialog = await openDoctorAffiliations(user);
+    await openPreferenceConfirmation(user, dialog);
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog', { name: preferenceDialogName })).toBeNull();
+    expect(screen.getByRole('dialog', { name: doctorDialogName })).toBeTruthy();
+    expect(dialog.getByText(doctorDetail.notes)).toBeTruthy();
+    expect(dialog.getByRole('button', { name: preferenceAction })).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('bloquea el detalle durante el POST y la recarga del médico', async () => {
+    const user = userEvent.setup();
+    const pendingPost = deferred<typeof preferenceResponse>();
+    const pendingDoctor = deferred<{ data: typeof doctorDetail }>();
+    const getDoctorDetail = vi.fn()
+      .mockResolvedValueOnce({ data: doctorDetail })
+      .mockReturnValueOnce(pendingDoctor.promise);
+    const getAffiliations = vi.fn()
+      .mockResolvedValueOnce({ data: affiliationsPage })
+      .mockResolvedValueOnce({ data: updatedAffiliationsPage });
+    configureApi('ADMIN', [doctor], { getDoctorDetail, getAffiliations });
+    vi.mocked(api.post).mockReturnValueOnce(pendingPost.promise as never);
+    const dialog = await openDoctorAffiliations(user);
+    const confirmation = await openPreferenceConfirmation(user, dialog);
+
+    await user.click(confirmation.getByRole('button', { name: 'Establecer preferido' }));
+
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(getDoctorDetail).toHaveBeenCalledTimes(1);
+    expect(dialog.queryByRole('button', { name: 'Cerrar modal' })).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: doctorDialogName })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: preferenceDialogName })).toBeTruthy();
+
+    await act(async () => pendingPost.resolve(preferenceResponse));
+
+    expect(getDoctorDetail).toHaveBeenCalledTimes(2);
+    expect(dialog.queryByRole('button', { name: 'Cerrar modal' })).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: doctorDialogName })).toBeTruthy();
+    expect(dialog.getByText(doctorDetail.notes)).toBeTruthy();
+    expect(hospitalRow(dialog, preferredAffiliation.hospital.name)
+      .getByText('Preferido')).toBeTruthy();
+
+    await act(async () => pendingDoctor.resolve({ data: refreshedDoctorDetail }));
+
+    expect(await dialog.findByText(refreshedDoctorDetail.notes)).toBeTruthy();
+    expect(dialog.queryByText(doctorDetail.notes)).toBeNull();
+    await waitFor(() => {
+      expect(hospitalRow(dialog, eligibleAffiliation.hospital.name)
+        .getByText('Preferido')).toBeTruthy();
+    });
+    expect(hospitalRow(dialog, preferredAffiliation.hospital.name)
+      .queryByText('Preferido')).toBeNull();
+    expect(getAffiliations).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('dialog', { name: preferenceDialogName })).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Cerrar modal' }));
+    expect(screen.queryByRole('dialog', { name: doctorDialogName })).toBeNull();
+  });
+
+  it('advierte si falla la recarga, bloquea mutaciones y recupera con Actualizar médico', async () => {
+    const user = userEvent.setup();
+    const getDoctorDetail = vi.fn()
+      .mockResolvedValueOnce({ data: doctorDetail })
+      .mockRejectedValueOnce(new Error('Detalle temporalmente no disponible'))
+      .mockResolvedValueOnce({ data: refreshedDoctorDetail });
+    const getAffiliations = vi.fn()
+      .mockResolvedValueOnce({ data: affiliationsPage })
+      .mockResolvedValue({ data: updatedAffiliationsPage });
+    configureApi('ADMIN', [doctor], { getDoctorDetail, getAffiliations });
+    vi.mocked(api.post).mockResolvedValueOnce(preferenceResponse as never);
+    const dialog = await openDoctorAffiliations(user);
+    const confirmation = await openPreferenceConfirmation(user, dialog);
+
+    await user.click(confirmation.getByRole('button', { name: 'Establecer preferido' }));
+
+    const warning = await dialog.findByRole('alert');
+    expect(warning.textContent).toContain('El estado del médico no está actualizado.');
+    expect(warning.textContent).toContain('Detalle temporalmente no disponible');
+    await waitFor(() => {
+      expect(hospitalRow(dialog, eligibleAffiliation.hospital.name)
+        .getByText('Preferido')).toBeTruthy();
+    });
+    expect(getDoctorDetail).toHaveBeenCalledTimes(2);
+    expect(dialog.getByText(doctorDetail.notes)).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: preferenceAction })).toBeNull();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(dialog.getByRole('status').textContent).toContain(
+      'El servidor confirmó el cambio de hospital preferido.',
+    );
+
+    await user.click(dialog.getByRole('button', { name: 'Actualizar médico' }));
+
+    expect(await dialog.findByText(refreshedDoctorDetail.notes)).toBeTruthy();
+    expect(getDoctorDetail).toHaveBeenCalledTimes(3);
+    await waitFor(() => {
+      expect(hospitalRow(dialog, eligibleAffiliation.hospital.name)
+        .getByText('Preferido')).toBeTruthy();
+    });
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(dialog.queryByRole('alert')).toBeNull();
+    expect(hospitalRow(dialog, preferredAffiliation.hospital.name)
+      .getByRole('button', { name: preferenceAction })).toBeTruthy();
+  });
+
+  it('mantiene el bloqueo mientras Actualizar médico está pendiente y si vuelven a fallar las recargas', async () => {
+    const user = userEvent.setup();
+    const pendingRetry = deferred<{ data: typeof doctorDetail }>();
+    const retryFailure = new Error('La consulta del médico sigue sin responder');
+    const getDoctorDetail = vi.fn()
+      .mockResolvedValueOnce({ data: doctorDetail })
+      .mockRejectedValueOnce(new Error('Detalle temporalmente no disponible'))
+      .mockReturnValueOnce(pendingRetry.promise)
+      .mockRejectedValueOnce(new Error('El segundo reintento tampoco respondió'));
+    configureApi('ADMIN', [doctor], { getDoctorDetail });
+    vi.mocked(api.post).mockResolvedValueOnce(preferenceResponse as never);
+    const dialog = await openDoctorAffiliations(user);
+    const confirmation = await openPreferenceConfirmation(user, dialog);
+
+    await user.click(confirmation.getByRole('button', { name: 'Establecer preferido' }));
+    await user.click(await dialog.findByRole('button', { name: 'Actualizar médico' }));
+
+    expect(getDoctorDetail).toHaveBeenCalledTimes(3);
+    expect(dialog.getByText('Cargando médico...')).toBeTruthy();
+    expect(dialog.queryByRole('button', { name: preferenceAction })).toBeNull();
+
+    await act(async () => pendingRetry.reject(retryFailure));
+
+    expect((await dialog.findByRole('alert')).textContent).toContain(retryFailure.message);
+    expect(dialog.queryByRole('button', { name: preferenceAction })).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Reintentar' }));
+
+    expect((await dialog.findByRole('alert')).textContent).toContain(
+      'El segundo reintento tampoco respondió',
+    );
+    expect(getDoctorDetail).toHaveBeenCalledTimes(4);
+    expect(dialog.queryByRole('button', { name: preferenceAction })).toBeNull();
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('recupera el detalle sin habilitar preferencia si el médico fue desactivado', async () => {
+    const user = userEvent.setup();
+    const deactivatedDoctorDetail = {
+      ...refreshedDoctorDetail,
+      isActive: false,
+    };
+    const getDoctorDetail = vi.fn()
+      .mockResolvedValueOnce({ data: doctorDetail })
+      .mockRejectedValueOnce(new Error('Detalle temporalmente no disponible'))
+      .mockResolvedValueOnce({ data: deactivatedDoctorDetail });
+    const getAffiliations = vi.fn()
+      .mockResolvedValueOnce({ data: affiliationsPage })
+      .mockResolvedValueOnce({ data: updatedAffiliationsPage })
+      .mockResolvedValueOnce({
+        data: {
+          ...affiliationsPage,
+          items: affiliationsPage.items.map((affiliation) => ({
+            ...affiliation,
+            isPreferred: false,
+          })),
+        },
+      });
+    configureApi('ADMIN', [doctor], { getDoctorDetail, getAffiliations });
+    vi.mocked(api.post).mockResolvedValueOnce(preferenceResponse as never);
+    const dialog = await openDoctorAffiliations(user);
+    const confirmation = await openPreferenceConfirmation(user, dialog);
+
+    await user.click(confirmation.getByRole('button', { name: 'Establecer preferido' }));
+    await waitFor(() => {
+      expect(hospitalRow(dialog, eligibleAffiliation.hospital.name)
+        .getByText('Preferido')).toBeTruthy();
+    });
+    await user.click(await dialog.findByRole('button', { name: 'Actualizar médico' }));
+
+    expect(await dialog.findByText(deactivatedDoctorDetail.notes)).toBeTruthy();
+    await dialog.findByText(eligibleAffiliation.hospital.name);
+    expect(getDoctorDetail).toHaveBeenCalledTimes(3);
+    expect(dialog.queryByRole('alert')).toBeNull();
+    expect(hospitalRow(dialog, eligibleAffiliation.hospital.name)
+      .getByText('Inactivo')).toBeTruthy();
+    expect(dialog.queryByText('Preferido')).toBeNull();
+    expect(dialog.queryByRole('button', { name: preferenceAction })).toBeNull();
+    expect(api.post).toHaveBeenCalledTimes(1);
   });
 
   it('muestra candidatos y cancelar duplicate review no realiza confirmación', async () => {

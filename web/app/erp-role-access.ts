@@ -97,4 +97,3 @@ export function canSetHealthcarePreferredHospital(
 ): boolean {
   return hasRole(role, MANAGEMENT_ROLES);
 }
-
