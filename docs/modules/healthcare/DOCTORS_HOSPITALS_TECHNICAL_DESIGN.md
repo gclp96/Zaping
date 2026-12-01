@@ -2850,7 +2850,7 @@ debilitar el contrato.
 
 ### Status
 
-- Implementation: IN PROGRESS.
+- Implementation: COMPLETED - LOCAL VALIDATION PASSED; CI pending.
 - Date: 2026-11-27.
 - Backend dependency: HC-01A.2B, PR #304.
 - Authorization: EX-001.
@@ -2966,6 +2966,59 @@ POST /healthcare/doctor-hospital-affiliations/:affiliationId/prefer
 - Multi-tenant and authorization review.
 - Git diff check.
 - GitHub CI and human code review.
+
+### Implementation and local validation - 2026-12-01
+
+Implementation:
+
+- Typed healthcare-affiliations HTTP service implemented.
+- Dedicated DoctorHospitalAffiliations component integrated.
+- Preference mutation restricted to ADMIN and MANAGER.
+- Confirmation, pending-state guards and stale-response handling.
+- No optimistic preference mutation.
+- Authoritative affiliation and doctor detail refresh.
+- Doctor refresh failure blocks preference mutations until recovery.
+- Existing backend contracts remain unchanged.
+
+Local quality evidence:
+
+| Check | Result |
+|-------|--------|
+| Focused frontend tests | PASS - 61/61 |
+| Previously failing suites, sequential | PASS - 194/194 |
+| Full frontend suite, sequential | PASS - 1300/1300 |
+| Test files | PASS - 96/96 |
+| ESLint | PASS - exit 0 |
+| TypeScript typecheck | PASS - exit 0 |
+| Local production-mode build | PASS - exit 0 |
+| Healthcare functional QA | PASS - 14/14 |
+| Directed ERP Core regression | PASS - 12/12 reported |
+| RBAC negative API checks | PASS - HTTP 403 |
+| Cross-tenant negative API checks | PASS - HTTP 404 |
+| Git diff check | PASS |
+
+Validation conditions:
+
+- Windows Node.js 24.21.0 and npm 11.19.0.
+- Next.js 16.4.3 aligned with the existing lockfile.
+- Vitest 4.1.12.
+- Full sequential suite used one worker and no file parallelism.
+- No timeout increases, skipped tests or reduced assertions.
+- Build used https://api.example.invalid as a temporary placeholder.
+- Build artifact is for local validation, not deployment.
+- Manual QA used isolated Docker and synthetic company data.
+
+Known limitations:
+
+- Standard parallel suite returned 1285/1300 after npm ci.
+- Sequential execution passed all 1300 tests.
+- Parallel instability remains unresolved.
+- Historical QA state discrepancies were reconciled and
+  affected scenarios revalidated; root cause remains unknown.
+- Existing Healthcare Case immutability was not independently
+  verified through a dedicated before/after case comparison.
+- Dependency security findings remain open.
+- GitHub CI and formal code review remain pending.
 
 ### Out of scope
 

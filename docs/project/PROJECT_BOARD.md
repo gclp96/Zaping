@@ -4075,36 +4075,78 @@ existing doctor detail interface.
 
 ### Acceptance criteria
 
-- [ ] AC-01: Load doctor hospital affiliations.
-- [ ] AC-02: Display preferred hospital indicator.
-- [ ] AC-03: Confirm and execute preference changes.
-- [ ] AC-04: Enforce role-based UI permissions.
-- [ ] AC-05: Refresh authoritative server state.
-- [ ] AC-06: Prevent inactive resource selection.
-- [ ] AC-07: Handle API and network errors.
-- [ ] AC-08: Support empty states.
-- [ ] AC-09: Preserve existing doctor detail UX.
-- [ ] AC-10: Respect server-side pagination.
+- [x] AC-01: Load doctor hospital affiliations.
+- [x] AC-02: Display preferred hospital indicator.
+- [x] AC-03: Confirm and execute preference changes.
+- [x] AC-04: Enforce role-based UI permissions.
+- [x] AC-05: Refresh authoritative server state.
+- [x] AC-06: Prevent inactive resource selection.
+- [x] AC-07: Handle API and network errors.
+- [x] AC-08: Support empty states.
+- [x] AC-09: Preserve existing doctor detail UX.
+- [x] AC-10: Respect server-side pagination.
 
 ### Definition of Done
 
-- [ ] Functional and technical documentation reviewed.
-- [ ] Typed affiliation HTTP service implemented.
-- [ ] Business component implemented.
-- [ ] Doctors page integration completed.
-- [ ] Focused frontend tests passed.
-- [ ] Full frontend regression suite passed.
-- [ ] TypeScript typecheck passed.
-- [ ] ESLint passed.
-- [ ] Production build passed.
-- [ ] Manual QA for all four roles completed.
+- [x] Functional and technical documentation reviewed.
+- [x] Typed affiliation HTTP service implemented.
+- [x] Business component implemented.
+- [x] Doctors page integration completed.
+- [x] Focused frontend tests passed.
+- [x] Full frontend regression suite passed.
+- [x] TypeScript typecheck passed.
+- [x] ESLint passed.
+- [x] Production build passed.
+- [x] Manual QA for all four roles completed.
 - [ ] Security and multi-tenant review completed.
-- [ ] Git diff check passed.
+- [x] Git diff check passed.
 - [ ] Code review approved.
 - [ ] GitHub CI passed.
 - [ ] Human-approved merge completed.
 - [ ] Final documentation synchronized.
 - [ ] EX-001 exception closed.
+
+### Local delivery checkpoint - 2026-12-01
+
+- Implementation C1-C4 completed.
+- Healthcare functional QA C5C: PASS - 14/14.
+- Directed ERP Core regression: PASS - 12/12 reported.
+- Local technical checks C5D completed.
+- Focused tests: 61/61.
+- Full sequential frontend suite: 1300/1300.
+- ESLint, typecheck and local build: exit 0.
+- RBAC and cross-tenant negative API checks passed.
+- No new reproducible functional defects confirmed.
+- Local code review performed; formal approval remains pending.
+- Documentation prepared for PR review.
+- Ticket remains IN PROGRESS until integration workflow advances.
+
+### Open findings and follow-up
+
+| Reference | Finding | Status |
+|-----------|---------|--------|
+| QA-ENV-002 | Local dependency version mismatch | RESOLVED |
+| QA-ENV-003 | Intermittent frontend test failures | OPEN - sequential mitigation |
+| SEC-DEP-001 | Critical cross-spawn finding in development dependencies | OPEN |
+| SEC-DEP-002 | Next.js production dependency advisories | OPEN |
+| SEC-DEP-003 | minimatch, glob and TypeScript ESLint dependency findings | OPEN |
+| SEC-DEP-004 | effect / Prisma dependency chain | OPEN |
+| TECH-DEBT-001 | Deprecated packages and install-script review | PROPOSED |
+
+Security reference IDs are provisional follow-up identifiers,
+not confirmation that separate GitHub issues have been created.
+
+- Dependency manifests and lockfiles remain unchanged.
+- Parallel regression failures remain documented.
+- Historical QA state discrepancies were revalidated;
+  their root cause has not been established.
+- Scoped RBAC and multi-tenant checks passed.
+- Broader dependency security review remains open.
+- No production deployment until security risks are resolved
+  or formally evaluated and approved under release policy.
+- No expansion of EX-001 is authorized.
+- CI, formal code review, human-approved merge, final
+  documentation synchronization and EX-001 closure remain pending.
 
 ### References
 

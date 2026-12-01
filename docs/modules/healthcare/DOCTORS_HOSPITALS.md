@@ -3290,7 +3290,7 @@ ni limitar al Doctor a una sola institución.
 ### Status
 
 - Backend: HC-01A.2B MERGED (PR #304).
-- Frontend: IN PROGRESS.
+- Frontend: IMPLEMENTED - LOCAL QA PASSED; PR, CI and merge pending.
 - Authorization: EX-001.
 - Date: 2026-11-27.
 
@@ -3328,6 +3328,23 @@ preferred hospital for a doctor within Healthcare.
 | Read affiliations | Allow | Allow | Allow | Allow |
 | Read preference | Allow | Allow | Allow | Allow |
 | Set preference | Allow | Allow | Deny | Deny |
+
+### Local functional validation - 2026-12-01
+
+- Frontend implementation completed.
+- Manual Healthcare QA: 14/14 scenarios passed.
+- Directed ERP Core regression: 12/12 reported passed.
+- ADMIN and MANAGER can set and replace preferences.
+- SALES and WAREHOUSE have read-only preference access.
+- Unauthorized preference mutations return HTTP 403.
+- Cross-company read and mutation requests return HTTP 404.
+- Hospital, doctor and affiliation lifecycle scenarios validated.
+- Reactivation does not restore a previous preference.
+- Historical affiliations remain available for consultation.
+- Search, status filters and server-side pagination validated.
+- No new reproducible functional defects confirmed.
+- PR, CI and human-approved merge remain pending.
+- No feature flags activated and no deployment authorized.
 
 ### Out of scope
 
