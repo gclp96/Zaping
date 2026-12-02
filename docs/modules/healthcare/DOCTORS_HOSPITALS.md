@@ -3381,4 +3381,3 @@ preferred hospital for a doctor within Healthcare.
 - QA-ENV-003 remains open with sequential mitigation.
 - Production deployment remains blocked.
 - Final CI, merge and EX-001 closure remain pending.
-
