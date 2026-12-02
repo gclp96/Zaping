@@ -96,6 +96,7 @@ type PendingDoctorDuplicate = {
 const DEFAULT_PAGE_SIZE = 25;
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
 const SEARCH_DELAY_MS = 300;
+const DOCTOR_DETAIL_TIMEOUT_MS = 15_000;
 const emptyDoctorForm: DoctorForm = {
   firstName: '',
   lastName: '',
@@ -243,6 +244,7 @@ export default function DoctorsPage() {
   ] = useState('');
 
   const affiliationMutationPendingRef = useRef(false);
+  const [preferenceOutcomeUncertain, setPreferenceOutcomeUncertain] = useState(false);
 
   const handleAffiliationMutationPendingChange = useCallback(
     (pending: boolean) => {
@@ -340,6 +342,7 @@ export default function DoctorsPage() {
     setDoctorDetail(null);
     setModalError('');
     setAffiliationDoctorRefreshError('');
+    setPreferenceOutcomeUncertain(false);
     setFormErrors({});
     setPendingDuplicate(null);
     setDuplicateError('');
@@ -352,6 +355,7 @@ export default function DoctorsPage() {
     }
 
     setSelectedDoctor(null);
+    setPreferenceOutcomeUncertain(false);
     setDoctorDetail(null);
     setForm(emptyDoctorForm);
     setFormErrors({});
@@ -368,6 +372,10 @@ export default function DoctorsPage() {
       return;
     }
 
+    if (mode === 'edit' || selectedDoctor?.id !== doctor.id) {
+      setPreferenceOutcomeUncertain(false);
+    }
+
     const requestId = ++modalRequestId.current;
     setSelectedDoctor(doctor);
     setDoctorDetail(null);
@@ -376,9 +384,10 @@ export default function DoctorsPage() {
     setModalLoading(true);
 
     try {
-      const response = await api.get<DoctorDetail>(
-        `/healthcare/doctors/${doctor.id}`,
-      );
+      const path = `/healthcare/doctors/${doctor.id}`;
+      const response = mode === 'view'
+        ? await api.get<DoctorDetail>(path, { timeout: DOCTOR_DETAIL_TIMEOUT_MS })
+        : await api.get<DoctorDetail>(path);
 
       if (requestId !== modalRequestId.current) {
         return;
@@ -412,6 +421,7 @@ export default function DoctorsPage() {
 
 async function refreshAffiliationDoctor(
   doctorId: string,
+  outcomeUncertain: boolean,
 ): Promise<void> {
   if (
     modalMode !== 'view' ||
@@ -421,10 +431,12 @@ async function refreshAffiliationDoctor(
   }
 
   const requestId = modalRequestId.current;
+  setPreferenceOutcomeUncertain(outcomeUncertain);
 
   try {
     const response = await api.get<DoctorDetail>(
       `/healthcare/doctors/${doctorId}`,
+      { timeout: DOCTOR_DETAIL_TIMEOUT_MS },
     );
 
     if (requestId !== modalRequestId.current) {
@@ -786,7 +798,10 @@ async function refreshAffiliationDoctor(
 
         ) : modalMode === 'view' && doctorDetail ? (
           <>
-            <DoctorDetailContent doctor={doctorDetail} />
+            {!(preferenceOutcomeUncertain &&
+              (affiliationMutationPending || affiliationDoctorRefreshError)) ? (
+              <DoctorDetailContent doctor={doctorDetail} />
+            ) : null}
 
             {affiliationDoctorRefreshError ? (
               <div className="space-y-3 rounded-lg border border-yellow-200 bg-yellow-50 p-4">
@@ -812,7 +827,12 @@ async function refreshAffiliationDoctor(
 
             <DoctorHospitalAffiliations
               doctorId={doctorDetail.id}
-              doctorIsActive={doctorDetail.isActive}
+              doctorIsActive={
+                preferenceOutcomeUncertain && affiliationDoctorRefreshError
+                  ? null
+                  : doctorDetail.isActive
+              }
+              preferenceOutcomeUncertain={preferenceOutcomeUncertain}
               role={
                 affiliationDoctorRefreshError
                   ? null

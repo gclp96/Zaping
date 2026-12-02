@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react';
 
 import userEvent from '@testing-library/user-event';
+import { AxiosError } from 'axios';
 
 import {
   afterEach,
@@ -418,6 +419,32 @@ describe('DoctorHospitalAffiliations', () => {
 
     expect(listDoctorHospitalAffiliations)
       .toHaveBeenCalledTimes(2);
+  });
+
+  it('discards stale affiliations on GET timeout and restores actions after retry', async () => {
+    const user = userEvent.setup();
+    vi.mocked(listDoctorHospitalAffiliations)
+      .mockResolvedValueOnce(listResponse())
+      .mockRejectedValueOnce(new AxiosError('Tiempo de espera agotado', 'ECONNABORTED'))
+      .mockResolvedValueOnce(listResponse([sanJose]));
+
+    renderComponent();
+    await screen.findByText('Hospital Central');
+    await user.selectOptions(screen.getByLabelText('Estado de afiliación'), 'ACTIVE');
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Tiempo de espera agotado');
+    expect(screen.queryByText('Cargando afiliaciones...')).toBeNull();
+    expect(screen.queryByText('Hospital Central')).toBeNull();
+    expect(screen.queryByRole('button', { name: /establecer .* como preferido/i })).toBeNull();
+    expect(setPreferredHospital).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(await screen.findByRole('button', {
+      name: 'Establecer Hospital San Jose como preferido',
+    })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(listDoctorHospitalAffiliations).toHaveBeenCalledTimes(3);
   });
 
   it('applies search using the server-side query', async () => {

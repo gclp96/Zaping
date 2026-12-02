@@ -1,6 +1,9 @@
 
 import { api } from './api';
 
+const AFFILIATION_LIST_TIMEOUT_MS = 15_000;
+const PREFERRED_HOSPITAL_TIMEOUT_MS = 20_000;
+
 export type HealthcareAffiliationStatus =
   | 'ACTIVE'
   | 'INACTIVE'
@@ -63,7 +66,7 @@ export async function listDoctorHospitalAffiliations(
 ): Promise<HealthcareAffiliationListResponse> {
   const response = await api.get<HealthcareAffiliationListResponse>(
     `/healthcare/doctors/${doctorId}/hospitals`,
-    { params: query },
+    { params: query, timeout: AFFILIATION_LIST_TIMEOUT_MS },
   );
 
   return response.data;
@@ -74,6 +77,8 @@ export async function setPreferredHospital(
 ): Promise<HealthcareAffiliationDetail> {
   const response = await api.post<HealthcareAffiliationDetail>(
     `/healthcare/doctor-hospital-affiliations/${affiliationId}/prefer`,
+    undefined,
+    { timeout: PREFERRED_HOSPITAL_TIMEOUT_MS },
   );
 
   return response.data;

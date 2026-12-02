@@ -28,10 +28,11 @@ import {
 
 type Props = {
   doctorId: string;
-  doctorIsActive: boolean;
+  doctorIsActive: boolean | null;
   role: UserRole | null | undefined;
+  preferenceOutcomeUncertain?: boolean;
   onMutationPendingChange?: (pending: boolean) => void;
-  onMutationSettled?: (doctorId: string) => Promise<void>;
+  onMutationSettled?: (doctorId: string, outcomeUncertain: boolean) => Promise<void>;
 };
 
 type LoadResult =
@@ -47,6 +48,28 @@ type LoadResult =
   };
 
 const PAGE_SIZE = 10;
+const uncertainFeedback = {
+  type: 'error',
+  message:
+    'No fue posible confirmar el cambio de hospital preferido. El servidor todavía podría aplicarlo después de la consulta. Revisa el estado antes de volver a intentarlo.',
+} as const;
+
+async function fetchAffiliations(
+  doctorId: string,
+  query: HealthcareAffiliationListQuery,
+  key: string,
+): Promise<LoadResult> {
+  try {
+    const data = await listDoctorHospitalAffiliations(doctorId, query);
+    return { key, status: 'success', data };
+  } catch (error: unknown) {
+    return {
+      key,
+      status: 'error',
+      message: getApiErrorMessage(error, 'No fue posible cargar las afiliaciones.'),
+    };
+  }
+}
 
 export default function DoctorHospitalAffiliations(
   props: Props,
@@ -63,6 +86,7 @@ function AffiliationsContent({
   doctorId,
   doctorIsActive,
   role,
+  preferenceOutcomeUncertain = false,
   onMutationPendingChange,
   onMutationSettled,
 }: Props) {
@@ -88,7 +112,7 @@ function AffiliationsContent({
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
-  } | null>(null);
+  } | null>(preferenceOutcomeUncertain ? uncertainFeedback : null);
 
   const mountedRef = useRef(false);
   const savingRef = useRef(false);
@@ -132,31 +156,9 @@ function AffiliationsContent({
     let active = true;
 
     async function loadAffiliations() {
-      try {
-        const response =
-          await listDoctorHospitalAffiliations(
-            doctorId,
-            query,
-          );
-
-        if (active) {
-          setResult({
-            key: requestKey,
-            status: 'success',
-            data: response,
-          });
-        }
-      } catch (error: unknown) {
-        if (active) {
-          setResult({
-            key: requestKey,
-            status: 'error',
-            message: getApiErrorMessage(
-              error,
-              'No fue posible cargar las afiliaciones.',
-            ),
-          });
-        }
+      const nextResult = await fetchAffiliations(doctorId, query, requestKey);
+      if (active) {
+        setResult(nextResult);
       }
     }
 
@@ -218,7 +220,7 @@ function AffiliationsContent({
   ): boolean {
     return (
       canSetPreference &&
-      doctorIsActive &&
+      doctorIsActive === true &&
       affiliation.doctorId === doctorId &&
       affiliation.isActive &&
       affiliation.hospital.isActive &&
@@ -268,6 +270,8 @@ function AffiliationsContent({
     onMutationPendingChange?.(true);
     setFeedback(null);
 
+    let outcomeUncertain = false;
+
     try {
       await setPreferredHospital(target.id);
 
@@ -282,6 +286,13 @@ function AffiliationsContent({
       if (!mountedRef.current) return;
 
       const status = getApiErrorStatus(error);
+
+      if (status === undefined) {
+        outcomeUncertain = true;
+        setFeedback(uncertainFeedback);
+        setResult(null);
+        return;
+      }
 
       let message: string;
 
@@ -321,7 +332,14 @@ function AffiliationsContent({
     } finally {
       try {
         if (mountedRef.current) {
-          await onMutationSettled?.(doctorId);
+          const [, affiliations] = await Promise.allSettled([
+            onMutationSettled?.(doctorId, outcomeUncertain),
+            fetchAffiliations(doctorId, query, requestKey),
+          ]);
+
+          if (mountedRef.current && affiliations.status === 'fulfilled') {
+            setResult(affiliations.value);
+          }
         }
       } finally {
         savingRef.current = false;
@@ -329,7 +347,6 @@ function AffiliationsContent({
         if (mountedRef.current) {
           setSaving(false);
           setPendingAffiliation(null);
-          setAttempt((current) => current + 1);
         }
 
         onMutationPendingChange?.(false);
@@ -465,9 +482,9 @@ function AffiliationsContent({
             <ul className="divide-y divide-gray-200 rounded-lg border border-gray-200">
               {data.items.map((affiliation) => {
                 const effectivelyActive =
-                  doctorIsActive &&
                   affiliation.isActive &&
-                  affiliation.hospital.isActive;
+                  affiliation.hospital.isActive &&
+                  doctorIsActive;
 
                 return (
                   <li
@@ -488,9 +505,9 @@ function AffiliationsContent({
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge
                         label={
-                          effectivelyActive
-                            ? 'Activo'
-                            : 'Inactivo'
+                          effectivelyActive === null
+                            ? 'Actividad sin confirmar'
+                            : effectivelyActive ? 'Activo' : 'Inactivo'
                         }
                         tone={
                           effectivelyActive

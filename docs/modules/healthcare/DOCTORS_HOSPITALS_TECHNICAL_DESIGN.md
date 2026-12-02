@@ -2850,7 +2850,7 @@ debilitar el contrato.
 
 ### Status
 
-- Implementation: COMPLETED - LOCAL VALIDATION PASSED; CI pending.
+- Implementation: COMPLETED - FINAL LOCAL VALIDATION PASSED; final CI pending.
 - Date: 2026-11-27.
 - Backend dependency: HC-01A.2B, PR #304.
 - Authorization: EX-001.
@@ -3029,3 +3029,30 @@ Known limitations:
 - Healthcare Case automatic hospital selection.
 - Feature flag activation.
 - Production deployment.
+
+## HC-01A.2C - Final local quality checkpoint (2026-12-02)
+
+- PR #305 remains open and in draft.
+- Initial GitHub CI #2659: PASS, 4/4 jobs.
+- CR-001 HTTP timeout and recovery correction implemented.
+- Affiliation GET timeout: 15000 ms.
+- Preference POST timeout: 20000 ms.
+- Doctor detail GET timeout: 15000 ms.
+- No automatic preference mutation retries.
+- Focused regression: PASS, 66/66.
+- Full sequential frontend regression: PASS, 1305/1305.
+- Test files: PASS, 96/96.
+- ESLint, typecheck, build and git diff check: PASS.
+- Normal preference mutation and database persistence verified.
+- Manual timeout and recovery QA: PASS reported.
+- Three existing Healthcare Case records remained unchanged.
+- Case immutability evidence is partial: no cases were
+  associated with the tested doctor.
+- A timed-out POST may still complete on the server.
+- SEC-DEP-001 through SEC-DEP-004 remain open.
+- Owner accepted separate security remediation for merge,
+  subject to successful final CI and explicit merge approval.
+- QA-ENV-003 remains open with sequential mitigation.
+- Production deployment remains blocked.
+- Final CI, merge and EX-001 closure remain pending.
+

@@ -79,7 +79,7 @@ describe('healthcare-affiliations service', () => {
 
     expect(api.get).toHaveBeenCalledExactlyOnceWith(
       '/healthcare/doctors/doctor-1/hospitals',
-      { params: query },
+      { params: query, timeout: 15_000 },
     );
   });
 
@@ -102,7 +102,7 @@ describe('healthcare-affiliations service', () => {
 
     expect(api.get).toHaveBeenCalledExactlyOnceWith(
       '/healthcare/doctors/doctor-1/hospitals',
-      { params: filteredQuery },
+      { params: filteredQuery, timeout: 15_000 },
     );
   });
 
@@ -117,6 +117,8 @@ describe('healthcare-affiliations service', () => {
 
     expect(api.post).toHaveBeenCalledExactlyOnceWith(
       '/healthcare/doctor-hospital-affiliations/affiliation-1/prefer',
+      undefined,
+      { timeout: 20_000 },
     );
   });
 
