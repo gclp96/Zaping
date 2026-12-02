@@ -3282,3 +3282,102 @@ Payer
 ni limitar al Doctor a una sola institución.
 
 > **Doctor define quién participa profesionalmente; Hospital define dónde ocurre la operación; Customer define con quién existe la relación comercial; Payer define quién asume económicamente el caso. Zaping debe conectar estas identidades sin confundirlas.**
+
+---
+
+## HC-01A.2C - Preferred Hospital UI
+
+### Status
+
+- Backend: HC-01A.2B MERGED (PR #304).
+- Frontend: IMPLEMENTED - FINAL LOCAL QA PASSED; PR #305 open; final CI and merge pending.
+- Authorization: EX-001.
+- Date: 2026-11-27.
+
+### Purpose
+
+Allow authorized users to consult and designate a
+preferred hospital for a doctor within Healthcare.
+
+### Business rules
+
+- A doctor may have zero or one preferred hospital.
+- Preference belongs to the Doctor-Hospital affiliation.
+- Doctor, hospital and affiliation must be active.
+- Selecting another preferred hospital replaces the previous preference.
+- Backend is the authoritative source of preference state.
+- Deactivation clears the affected preference.
+- Reactivation does not restore a previous preference automatically.
+- Preference does not modify existing Healthcare Cases.
+- Preference does not create affiliations implicitly.
+
+### Functional scope
+
+- Display affiliated hospitals in the doctor detail.
+- Identify the preferred hospital.
+- Allow explicit preference selection.
+- Require confirmation before changing preference.
+- Refresh affiliation data after successful mutation.
+- Support loading, empty, error and pagination states.
+- Preserve historical affiliations.
+
+### Permissions
+
+| Operation | ADMIN | MANAGER | SALES | WAREHOUSE |
+|-----------|-------|---------|-------|-----------|
+| Read affiliations | Allow | Allow | Allow | Allow |
+| Read preference | Allow | Allow | Allow | Allow |
+| Set preference | Allow | Allow | Deny | Deny |
+
+### Local functional validation - 2026-12-01
+
+- Frontend implementation completed.
+- Manual Healthcare QA: 14/14 scenarios passed.
+- Directed ERP Core regression: 12/12 reported passed.
+- ADMIN and MANAGER can set and replace preferences.
+- SALES and WAREHOUSE have read-only preference access.
+- Unauthorized preference mutations return HTTP 403.
+- Cross-company read and mutation requests return HTTP 404.
+- Hospital, doctor and affiliation lifecycle scenarios validated.
+- Reactivation does not restore a previous preference.
+- Historical affiliations remain available for consultation.
+- Search, status filters and server-side pagination validated.
+- No new reproducible functional defects confirmed.
+- PR, CI and human-approved merge remain pending.
+- No feature flags activated and no deployment authorized.
+
+### Out of scope
+
+- New affiliation creation or lifecycle UI.
+- Manual preference removal.
+- Automatic hospital selection in Healthcare Cases.
+- Backend modifications.
+- Database migrations.
+- Feature flag activation.
+- Production deployment.
+
+## HC-01A.2C - Final local quality checkpoint (2026-12-02)
+
+- PR #305 remains open and in draft.
+- Initial GitHub CI #2659: PASS, 4/4 jobs.
+- CR-001 HTTP timeout and recovery correction implemented.
+- Affiliation GET timeout: 15000 ms.
+- Preference POST timeout: 20000 ms.
+- Doctor detail GET timeout: 15000 ms.
+- No automatic preference mutation retries.
+- Focused regression: PASS, 66/66.
+- Full sequential frontend regression: PASS, 1305/1305.
+- Test files: PASS, 96/96.
+- ESLint, typecheck, build and git diff check: PASS.
+- Normal preference mutation and database persistence verified.
+- Manual timeout and recovery QA: PASS reported.
+- Three existing Healthcare Case records remained unchanged.
+- Case immutability evidence is partial: no cases were
+  associated with the tested doctor.
+- A timed-out POST may still complete on the server.
+- SEC-DEP-001 through SEC-DEP-004 remain open.
+- Owner accepted separate security remediation for merge,
+  subject to successful final CI and explicit merge approval.
+- QA-ENV-003 remains open with sequential mitigation.
+- Production deployment remains blocked.
+- Final CI, merge and EX-001 closure remain pending.

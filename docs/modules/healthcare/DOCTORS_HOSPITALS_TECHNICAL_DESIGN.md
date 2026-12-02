@@ -2843,3 +2843,215 @@ Las decisiones API/RBAC no se reabren en implementación por defecto. Un
 conflicto real con el repositorio, migration safety o seguridad tenant obliga a
 STOP, documentar evidencia y obtener una decisión revisada antes de ampliar o
 debilitar el contrato.
+
+---
+
+## HC-01A.2C - Preferred Hospital Frontend Integration
+
+### Status
+
+- Implementation: COMPLETED - FINAL LOCAL VALIDATION PASSED; final CI pending.
+- Date: 2026-11-27.
+- Backend dependency: HC-01A.2B, PR #304.
+- Authorization: EX-001.
+- Base commit: 5c310a8.
+
+### Architecture
+
+- Extend the existing Doctors page.
+- Introduce a dedicated DoctorHospitalAffiliations
+  business component.
+- Introduce a typed healthcare-affiliations HTTP service.
+- Reuse existing UI components and authenticated API client.
+- Keep preference business rules in the backend.
+- This section supersedes older preference-specific
+  limitations only. Other domain rules remain unchanged.
+
+### API contract
+
+Read affiliated hospitals:
+
+GET /healthcare/doctors/:doctorId/hospitals
+
+Query parameters:
+
+- page
+- pageSize
+- status: ACTIVE | INACTIVE | ALL
+- search: optional
+
+The response contains items and pagination.
+
+Each affiliation includes:
+
+- id
+- doctorId
+- hospitalId
+- isActive
+- isPreferred
+- hospital compact representation
+
+Set preferred affiliation:
+
+POST /healthcare/doctor-hospital-affiliations/:affiliationId/prefer
+
+- HTTP 200 on success.
+- No request body required.
+- Use the affiliation ID, not the hospital ID.
+- Never send companyId as an authorization input.
+
+### Authorization
+
+- Read: ADMIN, MANAGER, SALES, WAREHOUSE.
+- Write preference: ADMIN, MANAGER.
+- Unknown or unresolved roles: deny mutation.
+- Backend authorization remains authoritative.
+
+### UI behavior
+
+- Load affiliations when opening doctor detail.
+- Preserve the existing doctor detail functionality.
+- Support pagination and effective affiliation status.
+- Include historical affiliations using status ALL.
+- Display an explicit preferred indicator.
+- Hide preference mutation for unauthorized roles.
+- Prevent selection of inactive doctors, hospitals
+  or affiliations.
+- Require explicit confirmation.
+- Disable repeated submissions during mutation.
+- Refresh affiliation data after successful mutation.
+- Do not apply optimistic preference changes.
+- Do not infer global absence of preference from
+  an incomplete page or filtered result.
+- Ignore stale responses after changing or closing
+  the selected doctor.
+
+### Error handling
+
+- 403: deny operation and display permission feedback.
+- 404: display unavailable resource feedback and refresh.
+- 409: display conflict feedback and refresh relevant data.
+- Network or server error: preserve confirmed state
+  and allow safe recovery.
+- A failed refresh after a successful mutation must
+  not be reported as a failed mutation.
+- If mutation outcome is uncertain, refresh before retrying.
+
+### Testing requirements
+
+- Read and render paginated affiliations.
+- Render preferred and non-preferred affiliations.
+- Render empty, loading and error states.
+- Verify all four Healthcare roles.
+- Reject inactive affiliation and endpoint actions.
+- Verify confirmation and cancellation.
+- Verify correct affiliation ID in POST.
+- Prevent duplicate submissions.
+- Refresh server state after successful mutation.
+- Handle forbidden, not found and conflict responses.
+- Handle refresh failure after successful mutation.
+- Ignore stale asynchronous responses.
+- Preserve existing doctor workflows.
+- Verify keyboard accessibility and responsive layout.
+
+### Quality gates
+
+- Focused frontend tests.
+- Existing Doctors page regression tests.
+- Full frontend test suite.
+- TypeScript typecheck.
+- ESLint.
+- Production build.
+- Manual QA with all four roles.
+- Multi-tenant and authorization review.
+- Git diff check.
+- GitHub CI and human code review.
+
+### Implementation and local validation - 2026-12-01
+
+Implementation:
+
+- Typed healthcare-affiliations HTTP service implemented.
+- Dedicated DoctorHospitalAffiliations component integrated.
+- Preference mutation restricted to ADMIN and MANAGER.
+- Confirmation, pending-state guards and stale-response handling.
+- No optimistic preference mutation.
+- Authoritative affiliation and doctor detail refresh.
+- Doctor refresh failure blocks preference mutations until recovery.
+- Existing backend contracts remain unchanged.
+
+Local quality evidence:
+
+| Check | Result |
+|-------|--------|
+| Focused frontend tests | PASS - 61/61 |
+| Previously failing suites, sequential | PASS - 194/194 |
+| Full frontend suite, sequential | PASS - 1300/1300 |
+| Test files | PASS - 96/96 |
+| ESLint | PASS - exit 0 |
+| TypeScript typecheck | PASS - exit 0 |
+| Local production-mode build | PASS - exit 0 |
+| Healthcare functional QA | PASS - 14/14 |
+| Directed ERP Core regression | PASS - 12/12 reported |
+| RBAC negative API checks | PASS - HTTP 403 |
+| Cross-tenant negative API checks | PASS - HTTP 404 |
+| Git diff check | PASS |
+
+Validation conditions:
+
+- Windows Node.js 24.21.0 and npm 11.19.0.
+- Next.js 16.4.3 aligned with the existing lockfile.
+- Vitest 4.1.12.
+- Full sequential suite used one worker and no file parallelism.
+- No timeout increases, skipped tests or reduced assertions.
+- Build used https://api.example.invalid as a temporary placeholder.
+- Build artifact is for local validation, not deployment.
+- Manual QA used isolated Docker and synthetic company data.
+
+Known limitations:
+
+- Standard parallel suite returned 1285/1300 after npm ci.
+- Sequential execution passed all 1300 tests.
+- Parallel instability remains unresolved.
+- Historical QA state discrepancies were reconciled and
+  affected scenarios revalidated; root cause remains unknown.
+- Existing Healthcare Case immutability was not independently
+  verified through a dedicated before/after case comparison.
+- Dependency security findings remain open.
+- GitHub CI and formal code review remain pending.
+
+### Out of scope
+
+- Backend changes.
+- Prisma schema changes or migrations.
+- Affiliation creation or lifecycle mutations.
+- Manual preference removal.
+- Healthcare Case automatic hospital selection.
+- Feature flag activation.
+- Production deployment.
+
+## HC-01A.2C - Final local quality checkpoint (2026-12-02)
+
+- PR #305 remains open and in draft.
+- Initial GitHub CI #2659: PASS, 4/4 jobs.
+- CR-001 HTTP timeout and recovery correction implemented.
+- Affiliation GET timeout: 15000 ms.
+- Preference POST timeout: 20000 ms.
+- Doctor detail GET timeout: 15000 ms.
+- No automatic preference mutation retries.
+- Focused regression: PASS, 66/66.
+- Full sequential frontend regression: PASS, 1305/1305.
+- Test files: PASS, 96/96.
+- ESLint, typecheck, build and git diff check: PASS.
+- Normal preference mutation and database persistence verified.
+- Manual timeout and recovery QA: PASS reported.
+- Three existing Healthcare Case records remained unchanged.
+- Case immutability evidence is partial: no cases were
+  associated with the tested doctor.
+- A timed-out POST may still complete on the server.
+- SEC-DEP-001 through SEC-DEP-004 remain open.
+- Owner accepted separate security remediation for merge,
+  subject to successful final CI and explicit merge approval.
+- QA-ENV-003 remains open with sequential mitigation.
+- Production deployment remains blocked.
+- Final CI, merge and EX-001 closure remain pending.

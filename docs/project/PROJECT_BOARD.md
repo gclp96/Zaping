@@ -4038,3 +4038,152 @@ sprint.
 Fuera: `IN_PREPARATION`, reopen, mutación de items `PREPARED`, lotes/seriales,
 reserva física, Inventory Movement, Dispatch/Custody/Return y arquitectura no
 relacionada. No se asignan SP, Forecast ni Commitment.
+
+---
+
+## HC-01A.2C - Preferred Hospital UI
+
+### Ticket information
+
+| Field | Value |
+|-------|-------|
+| Module | Healthcare |
+| Type | Frontend Feature |
+| Priority | High |
+| Status | IN PROGRESS |
+| Story Points | 5 - Preliminary |
+| Dependency | HC-01A.2B |
+| Dependency status | MERGED - PR #304 |
+| Base commit | 5c310a8 |
+| Authorization | EX-001 |
+| Start date | 2026-11-27 |
+
+### Objective
+
+Integrate preferred hospital management into the
+existing doctor detail interface.
+
+### Definition of Ready
+
+- [x] Backend dependency merged.
+- [x] API contract verified.
+- [x] Frontend architecture reviewed.
+- [x] Business rules defined.
+- [x] Acceptance criteria defined.
+- [x] Development authorization approved.
+- [x] Local development branch created.
+
+### Acceptance criteria
+
+- [x] AC-01: Load doctor hospital affiliations.
+- [x] AC-02: Display preferred hospital indicator.
+- [x] AC-03: Confirm and execute preference changes.
+- [x] AC-04: Enforce role-based UI permissions.
+- [x] AC-05: Refresh authoritative server state.
+- [x] AC-06: Prevent inactive resource selection.
+- [x] AC-07: Handle API and network errors.
+- [x] AC-08: Support empty states.
+- [x] AC-09: Preserve existing doctor detail UX.
+- [x] AC-10: Respect server-side pagination.
+
+### Definition of Done
+
+- [x] Functional and technical documentation reviewed.
+- [x] Typed affiliation HTTP service implemented.
+- [x] Business component implemented.
+- [x] Doctors page integration completed.
+- [x] Focused frontend tests passed.
+- [x] Full frontend regression suite passed.
+- [x] TypeScript typecheck passed.
+- [x] ESLint passed.
+- [x] Production build passed.
+- [x] Manual QA for all four roles completed.
+- [ ] Security and multi-tenant review completed.
+- [x] Git diff check passed.
+- [ ] Code review approved.
+- [ ] GitHub CI passed.
+- [ ] Human-approved merge completed.
+- [ ] Final documentation synchronized.
+- [ ] EX-001 exception closed.
+
+### Local delivery checkpoint - 2026-12-01
+
+- Implementation C1-C4 completed.
+- Healthcare functional QA C5C: PASS - 14/14.
+- Directed ERP Core regression: PASS - 12/12 reported.
+- Local technical checks C5D completed.
+- Focused tests: 61/61.
+- Full sequential frontend suite: 1300/1300.
+- ESLint, typecheck and local build: exit 0.
+- RBAC and cross-tenant negative API checks passed.
+- No new reproducible functional defects confirmed.
+- Local code review performed; formal approval remains pending.
+- Documentation prepared for PR review.
+- Ticket remains IN PROGRESS until integration workflow advances.
+
+### Open findings and follow-up
+
+| Reference | Finding | Status |
+|-----------|---------|--------|
+| QA-ENV-002 | Local dependency version mismatch | RESOLVED |
+| QA-ENV-003 | Intermittent frontend test failures | OPEN - sequential mitigation |
+| SEC-DEP-001 | Critical cross-spawn finding in development dependencies | OPEN |
+| SEC-DEP-002 | Next.js production dependency advisories | OPEN |
+| SEC-DEP-003 | minimatch, glob and TypeScript ESLint dependency findings | OPEN |
+| SEC-DEP-004 | effect / Prisma dependency chain | OPEN |
+| TECH-DEBT-001 | Deprecated packages and install-script review | PROPOSED |
+
+Security reference IDs are provisional follow-up identifiers,
+not confirmation that separate GitHub issues have been created.
+
+- Dependency manifests and lockfiles remain unchanged.
+- Parallel regression failures remain documented.
+- Historical QA state discrepancies were revalidated;
+  their root cause has not been established.
+- Scoped RBAC and multi-tenant checks passed.
+- Broader dependency security review remains open.
+- No production deployment until security risks are resolved
+  or formally evaluated and approved under release policy.
+- No expansion of EX-001 is authorized.
+- CI, formal code review, human-approved merge, final
+  documentation synchronization and EX-001 closure remain pending.
+
+### References
+
+- docs/modules/healthcare/DOCTORS_HOSPITALS.md
+- docs/modules/healthcare/DOCTORS_HOSPITALS_TECHNICAL_DESIGN.md
+- docs/engineering/BRANCH_AND_STABILIZATION_POLICY.md
+
+### Constraints
+
+- No backend changes or migrations.
+- No feature flag activation or deployment.
+- No unrelated refactoring.
+- General stabilization freeze remains active.
+- Forecast and commitment dates are not assigned.
+
+## HC-01A.2C - Final local quality checkpoint (2026-12-02)
+
+- PR #305 remains open and in draft.
+- Initial GitHub CI #2659: PASS, 4/4 jobs.
+- CR-001 HTTP timeout and recovery correction implemented.
+- Affiliation GET timeout: 15000 ms.
+- Preference POST timeout: 20000 ms.
+- Doctor detail GET timeout: 15000 ms.
+- No automatic preference mutation retries.
+- Focused regression: PASS, 66/66.
+- Full sequential frontend regression: PASS, 1305/1305.
+- Test files: PASS, 96/96.
+- ESLint, typecheck, build and git diff check: PASS.
+- Normal preference mutation and database persistence verified.
+- Manual timeout and recovery QA: PASS reported.
+- Three existing Healthcare Case records remained unchanged.
+- Case immutability evidence is partial: no cases were
+  associated with the tested doctor.
+- A timed-out POST may still complete on the server.
+- SEC-DEP-001 through SEC-DEP-004 remain open.
+- Owner accepted separate security remediation for merge,
+  subject to successful final CI and explicit merge approval.
+- QA-ENV-003 remains open with sequential mitigation.
+- Production deployment remains blocked.
+- Final CI, merge and EX-001 closure remain pending.

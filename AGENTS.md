@@ -46,3 +46,16 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - `web`: `npm test -- <ruta-del-test>`, `npm run typecheck`, `npm run lint`, `npm run build`.
 - La CI de `.github/workflows/ci.yml` incluye API, Web y Historical upgrade pre-S1; para validaciones con PostgreSQL usar únicamente entornos de prueba aislados.
 - Ajustar la selección de pruebas al cambio, sin omitir gates exigidos por el contrato técnico de la tarea.
+
+## Excepcion controlada vigente: HC-01A.2C
+
+Se autoriza exclusivamente el desarrollo frontend de
+HC-01A.2C conforme a EX-001, registrada en:
+
+docs/engineering/BRANCH_AND_STABILIZATION_POLICY.md
+
+Rama autorizada:
+feat/hc-01a2c-preferred-hospital-ui
+
+Todas las demas restricciones de estabilizacion
+permanecen vigentes.

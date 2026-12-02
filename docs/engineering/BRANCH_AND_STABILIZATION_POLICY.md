@@ -69,3 +69,33 @@ Se declara concluida únicamente con evidencia:
 - Protecciones de GitHub verificadas (rulesets, checks requeridos, revisión para `main`, evitar force-push y borrado) o limitación documentada si plan/permisos no lo permiten.
 
 Esta política se prepara en QA; **no es un mecanismo de bloqueo efectivo sobre `main` hasta aplicar controles y actualizaciones allí**.
+
+---
+
+## 8. Excepciones controladas de desarrollo
+
+### EX-001 - HC-01A.2C
+
+- Fecha de autorizacion: 2026-11-27.
+- Estado: APPROVED.
+- Autorizado por: responsable del proyecto Zaping.
+- Ticket: HC-01A.2C.
+- Alcance: integracion frontend del hospital preferido.
+- Dependencia: HC-01A.2B, PR #304.
+- Commit base: 5c310a8.
+- Rama autorizada: feat/hc-01a2c-preferred-hospital-ui.
+
+Condiciones:
+
+- Se autoriza exclusivamente una rama y un PR para este ticket.
+- No se autorizan escrituras directas en main.
+- El dispatcher automatizado permanece deshabilitado.
+- No se autorizan migraciones ni cambios de backend.
+- Se requieren pruebas, QA, code review y CI.
+- El merge requiere aprobacion humana explicita.
+- No se autoriza la activacion de feature flags ni despliegues.
+- La excepcion termina al cerrar o cancelar el ticket.
+- El congelamiento general permanece vigente.
+
+Esta excepcion no modifica las restricciones generales
+de estabilizacion para otros tickets.
