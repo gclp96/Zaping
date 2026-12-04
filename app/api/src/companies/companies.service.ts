@@ -58,8 +58,24 @@ export class CompaniesService {
     email?: string;
     phone?: string;
   }) {
-    return this.prisma.company.create({
-      data,
+    return this.prisma.$transaction(async (tx) => {
+      const company = await tx.company.create({ data });
+      const branch = await tx.branch.create({
+        data: {
+          companyId: company.id,
+          code: 'PRINCIPAL',
+          name: 'Sucursal principal',
+        },
+      });
+      await tx.warehouse.create({
+        data: {
+          companyId: company.id,
+          branchId: branch.id,
+          code: 'GENERAL',
+          name: 'Almacén general',
+        },
+      });
+      return company;
     });
   }
 }

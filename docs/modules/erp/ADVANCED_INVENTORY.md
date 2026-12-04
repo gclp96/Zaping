@@ -412,3 +412,12 @@ InventoryMovement immutability
 ```
 
 Aceptar este documento no inicia UX, implementación, migraciones ni pruebas.
+
+
+## INV-V2-01 — Incremento de configuración organizacional (#309)
+
+Contrato del incremento en desarrollo (no liberado): el catálogo y las existencias continúan perteneciendo a una única Company. Una sucursal admite varios almacenes y cada almacén puede contener cualquier categoría de material; las ubicaciones internas son opcionales. La configuración no asigna ni mueve stock histórico. Se crean una sucursal PRINCIPAL y un almacén GENERAL para empresas existentes mediante una migración aditiva y para altas realizadas mediante CompaniesService; cada nueva sucursal creada desde la API recibe su almacén GENERAL. Los flujos de creación directa de empresas (fixtures/seeds u otros escritores) deben revisarse antes de habilitar la operación multisucursal. Los códigos son estables y únicos dentro del ámbito correspondiente; los nombres se pueden editar. No se habilita eliminación, cambio de padre ni permisos de operación de stock en este incremento.
+
+API de administración restringida a ADMIN de la empresa autenticada: GET /organization; POST /organization/branches; POST /organization/branches/:id/warehouses; POST /organization/warehouses/:id/locations; PATCH /organization/branches/:id, /organization/warehouses/:id y /organization/locations/:id. POST admite code y name; PATCH solo name. El tenant proviene del JWT validado, nunca del cuerpo. FKs compuestas impiden relaciones entre empresas. La autorización multisucursal y las posiciones físicas se incorporarán en incrementos posteriores.
+
+La migración es una propuesta para revisión y validación aislada; no autoriza aplicarla a bases persistentes. No cambia InventoryPosition, Product.stock ni los efectos históricos. UI y QA del ticket permanecen pendientes hasta aportar evidencia de implementación y pruebas.
