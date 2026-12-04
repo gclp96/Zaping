@@ -242,7 +242,20 @@ La Recepción es el origen trazable del movimiento.
 
 ## ProductLotTracking
 
-Reglas vigentes:
+Las reglas siguientes aplican a LEGACY y, en cuanto a obligatoriedad de lote,
+a ASSET/SERIALIZED en PHYSICAL. La recepción autorizada PHYSICAL de QUANTITY
+se rige por [ADR-015](../../architecture/adr/ADR-015-unbatched-expiry-physical-identity.md),
+secciones 2 y 14 (W1):
+
+- NONE, OPTIONAL y REQUIRED admiten lote real u omisión del lote y de la caducidad.
+- Sin lote real, `batchId` del ReceiptItem e `inventoryBatchId` de Position quedan NULL;
+  una fecha conocida se conserva como dimensión de identidad de Position. NULL
+  significa dato desconocido, no ausencia de caducidad. Nunca se sintetiza un lote.
+- Con lote real, InventoryBatch conserva la caducidad; Position no la duplica.
+- La recepción PHYSICAL de QUANTITY no admite ingresar caducidad vencida al pool
+  disponible; la elegibilidad utiliza el día local de Company conforme a ADR-015.
+- La excepción no habilita créditos genéricos ni autoriza por sí sola ventas,
+  transferencias, conteos o consumo de existencias sujetas a otros gates.
 
 ### NONE
 
@@ -1009,6 +1022,9 @@ second stock increment
 
 ## Lot tracking
 
+Resumen histórico de LEGACY. Para PHYSICAL de QUANTITY prevalece la excepción
+ADR-015 descrita en ProductLotTracking; ASSET/SERIALIZED conservan sus reglas.
+
 ```text
 NONE
 → no lot / expiration
@@ -1284,3 +1300,20 @@ Equipment identity when ASSET
 ```
 
 sin duplicar efectos ni perder trazabilidad.
+
+## QA-INV-001 - Reconciliación del contrato E2E (2026-12-04)
+
+Estado: LOCAL QA PASS / CI PENDING.
+
+El E2E histórico esperaba rechazo de QUANTITY + REQUIRED sin lote, pero la
+excepción de recepción PHYSICAL es intencional (ADR-015 W1; commit `2b3a2d1`).
+La primera ejecución PostgreSQL obtuvo 37/38. Se corrigió exclusivamente
+`app/api/test/inventory-integration.postgres.e2e-spec.ts`: recepción sin lote,
+replay, persistencia y efecto único; lote real y costo ponderado conservados;
+rechazo de ASSET/SERIALIZED REQUIRED sin lote con rollback.
+
+Revalidación final después de Prettier/ESLint: 41/41 PASS, exit code 0 y limpieza
+del contenedor tmpfs PASS. Las 62 migraciones oficiales se aplicaron en un
+entorno efímero. No se modificaron servicios productivos ni migraciones para
+resolver este hallazgo. No acredita cutover, activación de autoridad PHYSICAL,
+regresión HTTP completa ni promoción productiva.

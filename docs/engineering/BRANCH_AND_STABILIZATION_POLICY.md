@@ -77,7 +77,7 @@ Esta política se prepara en QA; **no es un mecanismo de bloqueo efectivo sobre 
 ### EX-001 - HC-01A.2C
 
 - Fecha de autorizacion: 2026-11-27.
-- Estado: APPROVED.
+- Estado: MERGED / ADMINISTRATIVE CLOSEOUT PENDING.
 - Autorizado por: responsable del proyecto Zaping.
 - Ticket: HC-01A.2C.
 - Alcance: integracion frontend del hospital preferido.
@@ -99,3 +99,113 @@ Condiciones:
 
 Esta excepcion no modifica las restricciones generales
 de estabilizacion para otros tickets.
+
+#### EX-001 — Final integration record (2026-12-02)
+
+- Technical delivery: MERGED — PR #305.
+- Merge commit: `d7aaceaa483326d1fa3b952e0f677e366f6f2d9e`.
+- Final PR CI and post-merge CI: PASS.
+- Explicit human merge authorization documented.
+- No additional development is authorized under EX-001.
+- Administrative closure remains pending final documentation approval and integration.
+- Outstanding security and QA findings remain independently tracked.
+- Production deployment remains blocked.
+- General stabilization freeze remains active.
+
+This closeout does not authorize new branches, features, deployments, migrations, feature flag activation or remote history rewriting.
+
+## Stabilization checkpoint (2026-12-04)
+
+- Review worktree: detached at `d7aaceaa483326d1fa3b952e0f677e366f6f2d9e`.
+- STAB-01/02: QA history backup verified and isolated review worktree established.
+- STAB-03: local administrative closeout prepared; integration pending.
+- STAB-04: PUR-ACTIVE-01 LOCAL INTEGRATION PASS (16/16 PostgreSQL).
+- STAB-05: dependency remediation LOCAL QA PASS; API/Web audits report zero
+  known vulnerabilities, including production-only audits; QA-INV-001 41/41.
+- Local regression evidence: 3179 API + 1305 Web + 41 Inventory E2E + 16 Purchase
+  E2E = 4541 passed tests across the selected final runs; not a single CI run.
+- CI on the exact future integration SHA, Linux/container build evidence,
+  STAB-07 reconciliation and STAB-08 gate remain pending.
+- No branch promotion, remote history rewrite, deployment, persistent database
+  migration or feature flag activation is authorized by this checkpoint.
+
+### STAB-06 local mitigation checkpoint (2026-12-04)
+
+- QA-ENV-003: LOCAL MITIGATION PASS / MONITORING, not root-cause closure.
+- Local Web regression: two consecutive 1305/1305 PASS runs with two workers;
+  457.16 s and 445.64 s versus sequential 913.04 s. Four workers and default
+  parallelism remain unvalidated due to constrained local memory.
+- Use `npm run test:local` for ordinary local Web regression and
+  `npm run test:sequential` for diagnostic isolation. Both aliases accept their
+  CLI arguments (help exit 0); original `npm test` and CI remain unchanged.
+- STAB-06 local mitigation documented; CI and investigation on recurrence
+  remain pending. No change to general freeze or production deployment block.
+- STAB-07 requires a separately reviewed and explicitly authorized procedure;
+  this checkpoint does not authorize branch creation, merge, reset, rebase,
+  force push, history rewriting or deletion.
+
+
+### STAB-07 reconciliation rehearsal record (2026-12-04)
+
+Status: LOCAL REHEARSAL PASS / REMOTE INTEGRATION PENDING.
+
+- Canonical main: d7aaceaa483326d1fa3b952e0f677e366f6f2d9e.
+- Historical QA: f1382d082cf81ee3251cbd966467908b0c7b97e3.
+- Common ancestor: c6ffc331c5e776e04f78e68aa2025aa362a8fa92.
+- Divergence before reconciliation: 512 main-only / 17 QA-only commits.
+- Approved strategy: history reconciliation using merge -s ours.
+- Local stabilization rehearsal: 910a41fc4396f46786ff3e64609254ead04a2f29.
+- Local reconciliation rehearsal: 677a9582381c5b36df97bc16234203d92d05e319.
+- Preserved tree: 177b2a7884206b711703fe52a237a835c767a525.
+- Main and QA ancestry verified; tree equality and fast-forward eligibility PASS.
+- Historical QA bundle and 15-file stabilization backup restoration verified.
+
+#### Historical QA commit disposition
+
+| Commit | Scope | Disposition |
+| --- | --- | --- |
+| 4392950 | Attachment owner contract | DEFERRED |
+| e188d0a | Secure R2 documentation | SUPERSEDED; review residual requirements |
+| 7761858 | Isolated ClamAV laboratory | DEFERRED |
+| 9ac922c | ClamAV QA trigger | DEFERRED; do not replay trigger |
+| e238e8b | ClamAV readiness and freshness | DEFERRED |
+| 78cab91 | FreshClam laboratory | DEFERRED |
+| 521bbef | FreshClam QA trigger | DEFERRED; do not replay trigger |
+| e2e488b | Verified quarantine read | DEFERRED |
+| b9bf831 | R2 and ClamAV wiring | DEFERRED |
+| c593386 | Live R2 ClamAV E2E | DEFERRED |
+| b6ddc38 | R2 receipt attachments | DEFERRED; direct recovery blocked |
+| 6892982 | Next.js security correction | RECONSTRUCTED / LOCAL QA PASS |
+| 491788e | Active purchase catalog validation | RECONSTRUCTED / LOCAL QA PASS |
+| 9d82e0d | CRM proposal | DOCUMENTATION REWORK REQUIRED |
+| f462251 | CRM roadmap | DOCUMENTATION REWORK REQUIRED |
+| 46d1843 | CRM project board | DOCUMENTATION REWORK REQUIRED |
+| f1382d0 | Customers CRM evolution | DOCUMENTATION REWORK REQUIRED |
+
+History preservation does not constitute functional delivery.
+
+Deferred Zaping Files work must be reassessed against current ADR-016,
+security requirements and the ISSUE-284 migration lineage.
+
+CRM decisions require explicit reconciliation with the current Customers
+and Healthcare contracts. Do not discard these product requirements
+or automatically cherry-pick obsolete documentation.
+
+#### CR-STAB-001
+
+The purchase PostgreSQL runner now requires the reviewed base commit
+to be an ancestor of HEAD instead of requiring an exact HEAD and
+detached state.
+
+- Database isolation and migration guards preserved.
+- PostgreSQL acceptance: 16/16 PASS; 62 migrations; cleanup PASS.
+- Syntax and formatting checks: PASS.
+- Validation from a normal branch and descendant commit remains pending.
+- Future migration changes require review of the migration guard.
+
+The rehearsal predates CR-STAB-001 and is evidence only, not a release
+candidate. Updated backup, final candidate review, GitHub protection
+checks, explicit remote integration authorization and CI remain mandatory.
+
+No remote branch operation, force push, deployment or persistent
+database migration is authorized by this record.

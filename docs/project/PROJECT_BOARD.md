@@ -4050,7 +4050,7 @@ relacionada. No se asignan SP, Forecast ni Commitment.
 | Module | Healthcare |
 | Type | Frontend Feature |
 | Priority | High |
-| Status | IN PROGRESS |
+| Status | MERGED / ADMINISTRATIVE CLOSEOUT PENDING |
 | Story Points | 5 - Preliminary |
 | Dependency | HC-01A.2B |
 | Dependency status | MERGED - PR #304 |
@@ -4101,8 +4101,8 @@ existing doctor detail interface.
 - [ ] Security and multi-tenant review completed.
 - [x] Git diff check passed.
 - [ ] Code review approved.
-- [ ] GitHub CI passed.
-- [ ] Human-approved merge completed.
+- [x] GitHub CI passed.
+- [x] Human-approved merge completed.
 - [ ] Final documentation synchronized.
 - [ ] EX-001 exception closed.
 
@@ -4187,3 +4187,173 @@ not confirmation that separate GitHub issues have been created.
 - QA-ENV-003 remains open with sequential mitigation.
 - Production deployment remains blocked.
 - Final CI, merge and EX-001 closure remain pending.
+
+## HC-01A.2C — Final Integration & Closeout (2026-12-02)
+
+- **Technical status:** MERGED
+- **Administrative status:** CLOSEOUT PENDING
+- **PR:** #305
+- **Validated HEAD:** `57ab1aa378c78bebd044541203da7ed9e08c2357`
+- **Merge commit:** `d7aaceaa483326d1fa3b952e0f677e366f6f2d9e`
+
+### Final validation
+
+- Focused frontend regression: PASS — 66/66.
+- Full sequential frontend regression: PASS — 1305/1305.
+- Healthcare functional QA: PASS reported — 14/14.
+- ESLint, TypeScript, build and diff check: PASS.
+- Final pull request CI: PASS — run 46937747802.
+- Post-merge CI: PASS — run 46939827383.
+- Explicit human merge authorization documented.
+- Favorable technical review documented after CR-001 correction; no separate GitHub APPROVED review recorded.
+
+### Outstanding findings
+
+- QA-ENV-003 remains OPEN.
+- SEC-DEP-001 through SEC-DEP-004 remain OPEN.
+- Healthcare Case immutability evidence remains partial.
+- A timed-out POST may still complete server-side.
+- Security risk acceptance applies to merge only.
+- Production deployment remains BLOCKED.
+
+### Administrative closeout
+
+- No further implementation is authorized under EX-001.
+- Final documentation synchronization and administrative closure require approval.
+- General stabilization freeze remains active.
+
+Evidence: https://github.com/gclp96/Zaping/pull/305#issuecomment-7354565620
+
+## Stabilization review - local technical checkpoint (2026-12-04)
+
+Base: `d7aaceaa483326d1fa3b952e0f677e366f6f2d9e`; detached review worktree.
+The following labels are local work tracking identifiers, not newly created GitHub issues.
+
+| Workstream | Status | Evidence / remaining gate |
+| --- | --- | --- |
+| STAB-01 | DONE | QA bundle verified and independent restore verified; history preserved. |
+| STAB-02 | DONE | Isolated detached worktree established. |
+| STAB-03 | LOCAL PASS | HC-01A.2C documentation prepared; administrative integration pending. |
+| STAB-04 / PUR-ACTIVE-01 | LOCAL INTEGRATION PASS | 49/49 focused, 203/203 purchases, 16/16 PostgreSQL; CI and promotion pending. |
+| STAB-05 | LOCAL QA PASS | Dependency audits zero; regression and selected PostgreSQL gates pass locally. CI/Linux and promotion pending. |
+| QA-INV-001 | LOCAL QA PASS | ADR-015 test contract reconciled; 37/38 initial, 41/41 final; CI pending. |
+| STAB-06 / QA-ENV-003 | LOCAL MITIGATION PASS / MONITORING | Two-worker regression 2/2 PASS; original root cause unconfirmed. |
+| STAB-07 | PENDING | Branch reconciliation requires explicit approved procedure. |
+| STAB-08 | PENDING | Final stabilization and promotion gate. |
+
+### Local validation evidence
+
+- API: 170 suites / 3179 tests PASS; Web: 96 files / 1305 tests PASS
+  (sequential). Lint, typecheck and build passed in both apps; Web build used
+  a dummy API URL and is not a deployment artifact.
+- Inventory PostgreSQL: 41/41 PASS after final static correction; Purchase
+  PostgreSQL: 16/16 PASS. Both use PostgreSQL 16 disposable containers and
+  the current 62 migrations. Both runner cleanup and exit code 0 reported.
+- 4541 tests passed across selected final executions; focused runs/retries are
+  not added again. This is not a single CI run or complete E2E coverage.
+- PUR-ACTIVE-01: create/update reject inactive or missing/foreign catalog
+  records without changing persisted purchase, lines, cost audit or sequence;
+  valid operations and historical reads remain covered. Concurrent catalog
+  deactivation is not certified.
+- QA-INV-001: preexisting obsolete test expectation contradicted ADR-015.
+  Corrected tests and documentation only; no new inventory service change.
+
+### Dependency remediation (local only)
+
+Initial reported audit counts: API 14 (production-only 3), Web 9
+(production-only 1); counts across dependency trees are not unique CVEs.
+Final npm audit and production-only audit: zero reported findings in both apps.
+This is not a guarantee of absence of vulnerabilities or a source-code audit.
+
+- SEC-DEP-001: cross-spawn 7.0.6 -> 7.1.2 in API/Web lockfiles.
+- SEC-DEP-002: Next.js 16.4.3 -> 16.4.6 and eslint-config-next 16.3.4 -> 16.4.6;
+  React remains 19.2.4.
+- SEC-DEP-003: typescript-eslint updated to 8.74.0 and affected glob/minimatch
+  resolution updated; API CLI override described below.
+- SEC-DEP-004: Prisma config effect override described below; Prisma stays 6.19.3.
+- SEC-DEP-005 (proposed): terser 5.50.0 -> 5.51.4.
+- SEC-DEP-001 through SEC-DEP-004 are locally remediated per audit, not closed
+  remotely. SEC-DEP-005 remains a proposed tracking identifier.
+
+Temporary API overrides (scoped; not permanent architectural decisions):
+
+| Override | Risk | Removal condition |
+| --- | --- | --- |
+| `@prisma/config.effect = 3.22.1` | Outside vendor exact 3.21.0 dependency; compatibility not guaranteed by vendor. | Upstream supported patched dependency; remove in isolated review, regenerate lockfile and repeat audit, Prisma and PostgreSQL gates. |
+| `@nestjs/cli.glob = 14.0.6` | Major override of glob 13.0.6; CLI file discovery/copy behavior may differ, including Windows/Linux. | Upstream compatible patched dependency; remove in isolated review and repeat audit, lint, tests and build on supported environments. |
+
+No forced audit fix or major framework upgrade was used. Deprecated packages
+and install-script approval warnings remain follow-up items; do not approve
+scripts indiscriminately. Proposed SEC-INFRA-001: local PostgreSQL port 5432
+published on all interfaces, exposure risk to investigate; remote access not
+verified. No infrastructure change authorized here.
+
+### Remaining gates
+
+- Exact integration SHA CI and Linux/container validation; QA-ENV-003 remains
+  under monitoring; final worktree review and branch reconciliation.
+- Preserve all prior Healthcare risks, QA findings, administrative approval
+  requirements and the production deployment block. Local audit remediation
+  does not supersede the earlier merge-only risk acceptance.
+- No commit, push, new remote branch, merge, reset, rebase, history rewrite,
+  persistent DB migration or deployment authorized by this record.
+
+### STAB-06 / QA-ENV-003 - Local parallel regression mitigation (2026-12-04)
+
+Status: LOCAL MITIGATION PASS / MONITORING. This is not a root-cause closure.
+
+- Local Windows environment: Intel Core i5-1335U (10 cores, 12 logical CPUs),
+  7.65 GiB usable RAM; Node 24.21.0, npm 11.19.0, Vitest 4.1.12, Vite 8.3.5,
+  jsdom 29.1.1. Configured test environment: jsdom.
+- Sequential baseline: 96/96 files, 1305/1305 tests, 913.04 s (Vitest).
+- Two workers with file parallelism: 96/96 files and 1305/1305 tests in
+  both executions (457.16 s and 445.64 s; exit code 0 each). Mean 451.40 s,
+  approximately 50.6% less Vitest duration than the sequential baseline.
+- Second execution memory monitoring: 85 samples; free physical memory
+  min 511 MB, mean 862 MB, max 1172 MB (rounded, as reported by PowerShell).
+- Four-worker and default-parallel experiments deferred: free memory was
+  882 MB at the decision point. The 2 GiB preventive threshold was a local
+  investigation decision, not a universal Vitest requirement.
+- Memory pressure is a plausible contributor; historical intermittent failures
+  were not reproduced and root cause remains unconfirmed.
+- Added `npm run test:local` (two workers, file parallelism) and
+  `npm run test:sequential` (one worker, no file parallelism) in `web/package.json`.
+  Both script `--help` invocations returned exit code 0; the equivalent actual
+  test parameters passed in the earlier runs. No new full run via the aliases.
+- Original `npm test`, Vitest config, CI behavior, timeouts and test coverage
+  are unchanged by this mitigation. No dependency change in STAB-06.
+- Do not add repeated executions to the 4541-test selected regression total.
+- Reopen investigation if intermittent failures recur; capture failing tests,
+  resource samples and environment before changing timeouts or test behavior.
+  Higher parallelism remains unvalidated; CI on the integration SHA is pending.
+
+Local documentation and mitigation complete subject to review and integration.
+No branch operation or production deployment is authorized by this record.
+
+
+### STAB-07 reconciliation rehearsal record (2026-12-04)
+
+Status: LOCAL REHEARSAL PASS / INTEGRATION PENDING.
+
+- STAB-07A: reference audit PASS.
+- STAB-07B: backup and 15-file restoration PASS.
+- STAB-07C: all 17 historical QA commits classified.
+- STAB-07D: history-preserving ours strategy approved for local rehearsal.
+- STAB-07E: local reconciliation rehearsal PASS.
+- STAB-07F: remote integration NOT AUTHORIZED.
+- STAB-07G: remote ancestry, tree and CI validation PENDING.
+- CR-STAB-001: correction and PostgreSQL acceptance PASS;
+  descendant commit and normal branch validation PENDING.
+
+Reconciliation evidence and commit dispositions are recorded in
+`docs/engineering/BRANCH_AND_STABILIZATION_POLICY.md`.
+
+The final candidate must incorporate CR-STAB-001 and the disposition
+record, receive a refreshed backup and review, and be validated before
+remote publication.
+
+Deferred Zaping Files and CRM documentation work remain tracked
+obligations, not delivered functionality.
+
+QA-ENV-003 remains MITIGATED / MONITORING.
+STAB-08 and production deployment remain blocked.

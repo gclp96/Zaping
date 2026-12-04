@@ -46,7 +46,9 @@ describe('PurchasesService — tenant-safe mutations', () => {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       supplier: {
-        findFirst: jest.fn().mockResolvedValue({ id: supplierId }),
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: supplierId, isActive: true }),
       },
       product: {
         findMany: jest.fn().mockResolvedValue([
@@ -54,6 +56,7 @@ describe('PurchasesService — tenant-safe mutations', () => {
             id: productId,
             cost: 100,
             name: 'Producto A',
+            isActive: true,
           },
         ]),
       },
@@ -391,8 +394,77 @@ describe('PurchasesService — tenant-safe mutations', () => {
       },
       select: {
         id: true,
+        isActive: true,
       },
     });
+  });
+
+  it.each(['supplier', 'product', 'mixed'])(
+    'rejects inactive %s before mutating a draft or its cost audit',
+    async (inactive) => {
+      transactionClient.purchase.findFirst.mockResolvedValue({
+        id: purchaseId,
+        status: PurchaseStatus.DRAFT,
+      });
+      const request = { ...updateDto, items: [...updateDto.items] };
+      if (inactive === 'supplier') {
+        transactionClient.supplier.findFirst.mockResolvedValue({
+          id: supplierId,
+          isActive: false,
+        });
+      } else {
+        const products = [
+          { id: productId, name: 'Producto A', cost: 100, isActive: false },
+        ];
+        if (inactive === 'mixed') {
+          products.push({
+            id: 'active-product',
+            name: 'Producto B',
+            cost: 50,
+            isActive: true,
+          });
+          request.items.push({ productId: 'active-product', quantity: 1 });
+        }
+        transactionClient.product.findMany.mockResolvedValue(products);
+      }
+      await expect(
+        service.update(companyId, purchaseId, request),
+      ).rejects.toMatchObject({
+        status: 400,
+        message:
+          inactive === 'supplier'
+            ? 'El proveedor está inactivo'
+            : 'Uno o más productos están inactivos',
+      });
+      expect(transactionClient.purchase.updateMany).not.toHaveBeenCalled();
+      expect(transactionClient.purchaseItem.deleteMany).not.toHaveBeenCalled();
+      expect(transactionClient.purchaseItem.createMany).not.toHaveBeenCalled();
+      expect(
+        transactionClient.purchaseCostAudit.createMany,
+      ).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects missing or foreign products before mutating a draft', async () => {
+    transactionClient.purchase.findFirst.mockResolvedValue({
+      id: purchaseId,
+      status: PurchaseStatus.DRAFT,
+    });
+    transactionClient.product.findMany.mockResolvedValue([]);
+    await expect(
+      service.update(companyId, purchaseId, updateDto),
+    ).rejects.toThrow(
+      new NotFoundException(`Producto ${productId} no encontrado`),
+    );
+    expect(transactionClient.product.findMany).toHaveBeenCalledWith({
+      where: { companyId, id: { in: [productId] } },
+    });
+    expect(transactionClient.purchase.updateMany).not.toHaveBeenCalled();
+    expect(transactionClient.purchaseItem.deleteMany).not.toHaveBeenCalled();
+    expect(transactionClient.purchaseItem.createMany).not.toHaveBeenCalled();
+    expect(
+      transactionClient.purchaseCostAudit.createMany,
+    ).not.toHaveBeenCalled();
   });
 
   it('rechaza una compra de otro tenant antes de validar relaciones o mutar partidas', async () => {

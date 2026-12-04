@@ -769,33 +769,17 @@ Company A Purchase
 
 ---
 
-# 25. Supplier active gap
+# 25. Supplier active validation - PUR-ACTIVE-01
 
-Actualmente `PurchasesService.create()` y `update()` no exigen todavía de forma
-completa:
+`PurchasesService.create()` y `update()` validan que el proveedor
+pertenezca a la Company autenticada y tenga `isActive = true`.
 
-```text
-Supplier.isActive = true
-```
+- Proveedor inexistente o de otra Company: NotFoundException.
+- Proveedor inactivo: BadRequestException.
+- Rechazo antes de escribir datos o asignar folios.
+- Las compras historicas permanecen consultables.
 
-aunque la UI utilice catálogos activos.
-
-Por tanto:
-
-```text
-Supplier same-tenant validation
-→ IMPLEMENTED
-```
-
-mientras:
-
-```text
-Supplier active backend enforcement
-→ TECHNICAL DEBT
-```
-
-Esta validación debe cerrarse antes de considerar definitivo el contrato de nuevas
-Purchases.
+Estado: LOCAL INTEGRATION PASS - CI y promocion pendientes.
 
 ---
 
@@ -818,25 +802,18 @@ Company A Purchase
 
 ---
 
-# 27. Product active gap
+# 27. Product active validation - PUR-ACTIVE-01
 
-Actualmente el backend de Purchase create/update no exige todavía de forma
-completa:
+`PurchasesService.create()` y `update()` validan que todos los
+productos pertenezcan a la Company autenticada y esten activos.
 
-```text
-Product.isActive = true
-```
+- Producto inexistente o de otra Company: NotFoundException.
+- Producto inactivo: BadRequestException.
+- Partidas mixtas: rechazo de toda la operacion.
+- No se escriben partidas ni se asignan folios ante el rechazo.
+- Se conserva el historial de compras.
 
-aunque la UI utilice Products activos.
-
-Por tanto:
-
-```text
-Product active backend enforcement in Purchase
-→ TECHNICAL DEBT
-```
-
-Debe resolverse en backend.
+Estado: LOCAL INTEGRATION PASS - CI y promocion pendientes.
 
 ---
 
@@ -1943,15 +1920,7 @@ inactive-user enforcement
 safe role provisioning
 ```
 
-Además debe cerrarse la validación backend de:
-
-```text
-inactive Supplier
-
-inactive Product
-```
-
-antes de considerar definitivo el uso de recursos en nuevas Purchases.
+PUR-ACTIVE-01: validacion unitaria y PostgreSQL local aprobadas. CI e integracion al repositorio pendientes antes del cierre definitivo.
 
 ---
 
@@ -2761,19 +2730,30 @@ CHANGELOG.md
 
 ---
 
-# 102. TECHNICAL DEBT — Purchase
+# 102. TECHNICAL DEBT - Purchase
+
+## PUR-ACTIVE-01 - Local validation (2026-12-03 / 2026-12-04)
+
+Estado: LOCAL INTEGRATION PASS / CI AND PROMOTION PENDING.
+
+- Supplier y Product activos: validacion backend en create/update.
+- Aislamiento multiempresa preservado.
+- Rechazos sin escrituras ni asignacion de folios.
+- Consultas historicas preservadas.
+- Pruebas dirigidas: 49/49 PASS.
+- Regresion focalizada `src/purchases`: 203/203 PASS.
+- Regresion API: 3179/3179 PASS, 170/170 suites.
+- ESLint, build y git diff --check: PASS.
+- TypeScript: exit code 0 reportado.
+- PostgreSQL 16 efimero: 16/16 PASS; 62 migraciones aplicadas y schema actualizado; exit code 0 y limpieza tmpfs PASS.
+- Evidencia: `app/api/test/purchase-active-catalog.postgres.e2e-spec.ts` y `app/api/test/helpers/purchase-active-catalog-postgres-runner.cjs` (nuevos, locales).
+- Siete rechazos de create y siete de update preservan el estado persistido; dos controles positivos cubren folio, auditoria de costo e historial.
+
+Pendiente: CI del commit de integracion y gate de promocion.
+No se certifican carreras entre desactivacion de catalogos y create/update ni un despliegue productivo.
+No se modifican migraciones ni reglas de aprobacion y recepcion.
 
 Permanece pendiente:
-
-```text
-Supplier.isActive backend enforcement
-for Purchase create/update
-```
-
-```text
-Product.isActive backend enforcement
-for Purchase create/update
-```
 
 ```text
 Purchase creation idempotency
@@ -3535,10 +3515,10 @@ Purchase debt:
 
 ```text
 Supplier active backend enforcement
-⏳
+LOCAL INTEGRATION PASS / CI AND PROMOTION PENDING
 
 Product active backend enforcement
-⏳
+LOCAL INTEGRATION PASS / CI AND PROMOTION PENDING
 
 Purchase creation idempotency
 ⏳

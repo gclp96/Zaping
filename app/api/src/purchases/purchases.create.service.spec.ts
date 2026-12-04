@@ -31,9 +31,12 @@ describe('PurchasesService — annual folio creation', () => {
     prisma.$transaction.mockImplementation(
       (work: (client: typeof tx) => Promise<unknown>) => work(tx),
     );
-    tx.supplier.findFirst.mockResolvedValue({ id: 'supplier-a' });
+    tx.supplier.findFirst.mockResolvedValue({
+      id: 'supplier-a',
+      isActive: true,
+    });
     tx.product.findMany.mockResolvedValue([
-      { id: 'product-a', name: 'Producto A', cost: 100 },
+      { id: 'product-a', name: 'Producto A', cost: 100, isActive: true },
     ]);
     folios.allocateNextAvailableFolio.mockResolvedValue('OC-26-00001');
     tx.purchase.create.mockResolvedValue({
@@ -269,6 +272,43 @@ describe('PurchasesService — annual folio creation', () => {
       expect(tx.purchase.create).not.toHaveBeenCalled();
     },
   );
+  it.each(['supplier', 'product', 'mixed'])(
+    'rejects inactive %s before writing or allocating a folio',
+    async (inactive) => {
+      const request = { ...dto, items: [...dto.items] };
+      if (inactive === 'supplier') {
+        tx.supplier.findFirst.mockResolvedValue({
+          id: 'supplier-a',
+          isActive: false,
+        });
+      } else {
+        const products = [
+          { id: 'product-a', name: 'Producto A', cost: 100, isActive: false },
+        ];
+        if (inactive === 'mixed') {
+          products.push({
+            id: 'product-b',
+            name: 'Producto B',
+            cost: 50,
+            isActive: true,
+          });
+          request.items.push({ productId: 'product-b', quantity: 1 });
+        }
+        tx.product.findMany.mockResolvedValue(products);
+      }
+      await expect(service.create('company-a', request)).rejects.toMatchObject({
+        status: 400,
+        message:
+          inactive === 'supplier'
+            ? 'El proveedor está inactivo'
+            : 'Uno o más productos están inactivos',
+      });
+      expect(folios.allocateNextAvailableFolio).not.toHaveBeenCalled();
+      expect(tx.purchase.create).not.toHaveBeenCalled();
+      expect(tx.purchaseCostAudit.createMany).not.toHaveBeenCalled();
+    },
+  );
+
   it('propagates a failed insert to the transaction without issuing a second allocation', async () => {
     const error = Object.assign(new Error('unique conflict'), {
       code: 'P2002',

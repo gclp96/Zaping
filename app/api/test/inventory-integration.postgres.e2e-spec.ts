@@ -975,11 +975,91 @@ describeDb('Inventory physical authority isolated PostgreSQL', () => {
       ),
     ).rejects.toMatchObject({ code: 'PHYSICAL_EFFECT_MISMATCH' });
   });
-  it('Receipt REQUIRED rules, repeated product items and historical weighted cost', async () => {
+  it('ADR-015: receives REQUIRED QUANTITY without inventing a lot and replays once', async () => {
     const id = await product();
     await db.product.update({
       where: { id },
-      data: { lotTracking: 'REQUIRED' },
+      data: { inventoryTracking: 'QUANTITY', lotTracking: 'REQUIRED' },
+    });
+    const p = await purchaseFixture([id, id]);
+    const key = randomUUID();
+    const dto = {
+      purchaseId: p.id,
+      items: p.items.map((i) => ({
+        purchaseItemId: i.id,
+        quantityReceived: 2,
+      })),
+    };
+    const result = await tx((c) =>
+      receipts.execute(c, companyId, actorId, key, dto),
+    );
+    expect(
+      (await tx((c) => receipts.execute(c, companyId, actorId, key, dto))).id,
+    ).toBe(result.id);
+    const persisted = await db.purchaseReceipt.findMany({
+      where: { companyId, purchaseId: p.id },
+      include: { items: true },
+    });
+    expect(persisted).toHaveLength(1);
+    expect(persisted[0].id).toBe(result.id);
+    expect(persisted[0].items).toHaveLength(2);
+    for (const item of p.items) {
+      expect(
+        persisted[0].items.find(
+          (received) => received.purchaseItemId === item.id,
+        ),
+      ).toMatchObject({
+        purchaseItemId: item.id,
+        productId: id,
+        quantityReceived: 2,
+        lotNumber: null,
+        batchId: null,
+        expirationDate: null,
+      });
+    }
+    expect(
+      await db.inventoryBatch.count({ where: { companyId, productId: id } }),
+    ).toBe(0);
+    const positions = await db.inventoryPosition.findMany({
+      where: { companyId, productId: id },
+    });
+    expect(positions).toHaveLength(1);
+    expect(positions[0]).toMatchObject({
+      inventoryBatchId: null,
+      expirationDate: null,
+      state: 'AVAILABLE',
+      quantity: 4,
+      revision: 1,
+    });
+    const effects = await db.inventoryPhysicalEffect.findMany({
+      where: { companyId, originId: result.id },
+      include: { lines: true },
+    });
+    expect(effects).toHaveLength(1);
+    expect(effects[0].lines).toHaveLength(1);
+    expect(effects[0].lines[0]).toMatchObject({
+      positionId: positions[0].id,
+      delta: 4,
+      quantityBefore: 0,
+      quantityAfter: 4,
+    });
+    expect(
+      await db.inventoryMovement.count({
+        where: { companyId, referenceId: result.id },
+      }),
+    ).toBe(2);
+    expect(await db.product.findUniqueOrThrow({ where: { id } })).toMatchObject(
+      { stock: 4, lotTracking: 'REQUIRED' },
+    );
+    expect(
+      await db.purchase.findUniqueOrThrow({ where: { id: p.id } }),
+    ).toMatchObject({ status: 'PARTIALLY_RECEIVED' });
+  });
+  it('Receipt REQUIRED with real lot: repeated items and historical weighted cost', async () => {
+    const id = await product();
+    await db.product.update({
+      where: { id },
+      data: { inventoryTracking: 'QUANTITY', lotTracking: 'REQUIRED' },
     });
     const p = await purchaseFixture([id, id]);
     const dto = {
@@ -990,14 +1070,6 @@ describeDb('Inventory physical authority isolated PostgreSQL', () => {
         lotNumber: 'REQUIRED',
       })),
     };
-    await expect(
-      tx((c) =>
-        receipts.execute(c, companyId, actorId, randomUUID(), {
-          ...dto,
-          items: dto.items.map((i) => ({ ...i, lotNumber: undefined })),
-        }),
-      ),
-    ).rejects.toBeDefined();
     const result = await tx((c) =>
       receipts.execute(c, companyId, actorId, randomUUID(), dto),
     );
@@ -1026,6 +1098,58 @@ describeDb('Inventory physical authority isolated PostgreSQL', () => {
       await db.inventoryBatch.findFirst({ where: { productId: id } }),
     ).toMatchObject({ initialQuantity: 8, availableQuantity: 8, unitCost: 3 });
   });
+  it.each(['ASSET', 'SERIALIZED'] as const)(
+    'ADR-015: %s retains REQUIRED lot validation and rolls back',
+    async (inventoryTracking) => {
+      const id = await product();
+      await db.product.update({
+        where: { id },
+        data: { inventoryTracking, lotTracking: 'REQUIRED' },
+      });
+      const p = await purchaseFixture([id]);
+      const key = randomUUID();
+      await expect(
+        tx((c) =>
+          receipts.execute(c, companyId, actorId, key, {
+            purchaseId: p.id,
+            items: [{ purchaseItemId: p.items[0].id, quantityReceived: 2 }],
+          }),
+        ),
+      ).rejects.toMatchObject({ code: 'INVALID_PHYSICAL_REQUEST' });
+      expect(
+        await db.purchaseReceipt.count({
+          where: { companyId, purchaseId: p.id },
+        }),
+      ).toBe(0);
+      expect(
+        await db.idempotencyRecord.count({
+          where: { companyId, scope: 'PURCHASE_RECEIPT_CREATE', key },
+        }),
+      ).toBe(0);
+      expect(
+        await db.inventoryPosition.count({
+          where: { companyId, productId: id },
+        }),
+      ).toBe(0);
+      expect(
+        await db.inventoryBatch.count({ where: { companyId, productId: id } }),
+      ).toBe(0);
+      expect(
+        await db.inventoryMovement.count({
+          where: { companyId, productId: id },
+        }),
+      ).toBe(0);
+      expect(
+        await db.equipmentAsset.count({ where: { companyId, productId: id } }),
+      ).toBe(0);
+      expect(
+        (await db.product.findUniqueOrThrow({ where: { id } })).stock,
+      ).toBe(0);
+      expect(
+        (await db.purchase.findUniqueOrThrow({ where: { id: p.id } })).status,
+      ).toBe('CONFIRMED');
+    },
+  );
   it('mixed Receipt rollback after completion leaves no provisioning or partial business state', async () => {
     const id = await product();
     const asset = await product();
