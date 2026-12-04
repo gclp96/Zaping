@@ -11,6 +11,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { InventoryMovementType, UserRole } from '@prisma/client';
 
 import { AuthController } from '../auth.controller';
+import { OrganizationController } from '../../organization/organization.controller';
 import { CompaniesController } from '../../companies/companies.controller';
 import { CategoriesController } from '../../categories/categories.controller';
 import { CustomersController } from '../../customers/customers.controller';
@@ -54,6 +55,18 @@ const allRoles = [
 ];
 
 const roleMatrix: RoleMatrix[] = [
+  {
+    controller: OrganizationController,
+    methods: {
+      list: [UserRole.ADMIN],
+      createBranch: [UserRole.ADMIN],
+      renameBranch: [UserRole.ADMIN],
+      createWarehouse: [UserRole.ADMIN],
+      renameWarehouse: [UserRole.ADMIN],
+      createLocation: [UserRole.ADMIN],
+      renameLocation: [UserRole.ADMIN],
+    },
+  },
   {
     controller: SupplierDocumentsController,
     methods: {

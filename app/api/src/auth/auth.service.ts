@@ -1,3 +1,4 @@
+import { defaultOrganization } from '../organization/organization-defaults';
 import {
   BadRequestException,
   ConflictException,
@@ -99,6 +100,7 @@ export class AuthService {
         name: data.companyName,
         tradeName: data.tradeName,
         rfc: data.rfc,
+        branches: defaultOrganization(),
       },
     });
 

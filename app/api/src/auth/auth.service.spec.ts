@@ -258,6 +258,20 @@ describe('AuthService', () => {
       password: 'secure-password',
     });
 
+    expect(prismaMock.company.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        branches: {
+          create: {
+            code: 'PRINCIPAL',
+            name: 'Sucursal principal',
+            warehouses: {
+              create: { code: 'GENERAL', name: 'Almacén general' },
+            },
+          },
+        },
+      }) as unknown,
+    });
+
     expect(jwtServiceMock.signAsync).toHaveBeenCalledWith({
       sub: userRecord.id,
       companyId: company.id,

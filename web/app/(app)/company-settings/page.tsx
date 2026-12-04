@@ -12,6 +12,7 @@ import PageHeader from '@/app/components/ui/layout/PageHeader';
 import Section from '@/app/components/ui/layout/Section';
 import { api } from '@/services/api';
 import { getApiErrorMessage } from '@/services/errors';
+import OrganizationSettings from './OrganizationSettings';
 
 type CompanyFiscalProfile = {
   id: string;
@@ -141,6 +142,7 @@ export default function CompanySettingsPage() {
           ) : null}
         </Section>
       )}
+      {allowed ? <OrganizationSettings key={session.user.companyId} /> : null}
     </PageContainer>
   );
 }
