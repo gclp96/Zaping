@@ -249,3 +249,87 @@ QA synchronization require separate owner authorization.
 
 No production deployment, force push, branch deletion, persistent
 database migration or protection bypass is authorized.
+
+
+## STAB-08 final stabilization closeout (2026-12-04)
+
+### Accepted technical baseline
+
+- Baseline: cd71163fefd48a6602cfdcab5e2b898319d27925.
+- Baseline tree: a073eddc0e63be71ced7afcfbc17ee76b9af531a.
+- Main and qa/integration synchronized.
+- Branch divergence: 0 / 0.
+- Historical QA ancestry preserved.
+- Stabilization PR #306: MERGED.
+- Historical reconciliation PR #307: MERGED.
+- Main CI 47402520091: 4/4 PASS.
+- QA CI 47405296646: 4/4 PASS.
+- Local selected regression: 4541 passed tests.
+- Historical backups and initial restoration verified.
+
+### Exception closeout
+
+| Exception | Disposition |
+| --- | --- |
+| EX-001 | Technical delivery complete; administrative closure recorded |
+| EX-002 | CLOSED |
+| EX-003 | CLOSED; historical reconciliation integrated |
+| EX-004 | CLOSED; QA fast-forward verified |
+| EX-005 | APPROVED; final documentation integration pending |
+
+EX-005 authorizes only the final documentation branch and PR.
+Merge and subsequent QA synchronization require explicit approval.
+
+### Owner-approved amendment to stabilization exit criteria
+
+The project owner accepts technical stabilization closure with
+explicit residual governance and pilot-readiness obligations.
+
+This amendment supersedes the requirement to resolve every residual
+governance item before ending the temporary functional freeze.
+
+Unresolved criteria are transferred to tracked follow-up work,
+not marked as completed:
+
+- Historical branch inventory and safe cleanup.
+- Open draft PRs #287 and #292.
+- Agent dispatcher and verifier redesign.
+- Full manual pilot regression and active QA environment validation.
+
+Historical checkpoint statuses remain preserved as evidence.
+This record governs the closeout decision.
+
+### Controlled development resumption
+
+The temporary functional freeze remains active until:
+
+1. The final documentation PR is reviewed and merged.
+2. All four required CI checks pass on the merged SHA.
+3. QA is synchronized through an authorized fast-forward.
+4. QA CI passes and branch divergence is zero.
+5. The project owner explicitly approves development resumption.
+
+The final approval may be recorded in the closing PR conversation.
+
+After these gates:
+
+- Main remains protected and is the canonical source of truth.
+- QA remains a controlled integration environment.
+- New development requires an explicitly approved ticket and scope.
+- Temporary branches and PRs require explicit authorization.
+- Historical branches remain read-only pending safe cleanup.
+- Human review, CI and scoped QA remain mandatory.
+- The legacy automated dispatcher remains disabled.
+- No direct main commits, force pushes or uncontrolled branch deletion.
+- No production deployment or feature flag activation is authorized
+  by stabilization closure.
+
+### Release boundary
+
+Repository stabilization is not production certification.
+
+Active QA database validation, pilot acceptance, infrastructure
+security, Healthcare production timeout policy and feature readiness
+remain independent release gates.
+
+Deferred historical work is not delivered functionality.

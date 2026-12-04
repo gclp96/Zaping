@@ -4390,3 +4390,78 @@ Only documentation changes are permitted in the reconciliation PR.
 
 Deferred Zaping Files and CRM documentation obligations remain open.
 Production deployment remains blocked.
+
+
+## STAB-08 final stabilization closeout (2026-12-04)
+
+### Final technical evidence
+
+| Work item | Status |
+| --- | --- |
+| STAB-01 | DONE |
+| STAB-02 | DONE |
+| STAB-03 / HC-01A.2C | INTEGRATED |
+| STAB-04 / PUR-ACTIVE-01 | INTEGRATED |
+| STAB-05 | INTEGRATED |
+| QA-INV-001 | INTEGRATED |
+| STAB-06 | INTEGRATED |
+| STAB-07 | DONE |
+| STAB-08A | PASS |
+| STAB-08B | PASS |
+| STAB-08C | DOCUMENTED |
+| STAB-08D | DOCUMENTED |
+| STAB-08E | INTEGRATION PENDING |
+| STAB-08F | OWNER APPROVAL PENDING |
+
+Accepted baseline:
+cd71163fefd48a6602cfdcab5e2b898319d27925.
+
+PR #306 and PR #307 merged.
+Main CI 47402520091: 4/4 PASS.
+QA CI 47405296646: 4/4 PASS.
+Main and QA divergence: 0 / 0.
+
+Selected local regression: 4541 passed tests across API, Web,
+Inventory PostgreSQL and Purchase PostgreSQL executions.
+Repeated executions are not counted again.
+
+### Residual risk and follow-up register
+
+The owner accepts transfer of these obligations to follow-up work.
+New identifiers and priorities below are proposed tracking labels,
+not newly created GitHub issues or delivery commitments.
+
+| ID | Priority | Status | Acceptance condition |
+| --- | --- | --- | --- |
+| GOV-001 | P2 | OPEN | Inventory, preserve and safely resolve legacy branches |
+| GOV-002 | P1 | OPEN | Review and resolve draft PRs #287 and #292 |
+| AGENT-001 | P2 | BLOCKED | Replace legacy branch-dependent dispatcher and verifier; test before enabling |
+| SEC-INFRA-001 | P0 | OPEN | Audit PostgreSQL interface exposure and verify restricted access |
+| PILOT-QA-001 | P0 | OPEN | Validate active QA database, configuration and manual pilot regression |
+| QA-ENV-003 | P2 | MONITORING | Investigate recurrence; root cause remains unconfirmed |
+| TECH-DEBT-001 | P2 | OPEN | Review dependency overrides, deprecations and install scripts |
+| ZFILES | BACKLOG | DEFERRED | Reassess work against ADR-016 and ISSUE-284 migration lineage |
+| CRM | BACKLOG | REWORK | Reconcile historical requirements with current Customers and Healthcare contracts |
+
+### Additional limitations
+
+- Dependency audit remediation is integrated; zero findings at the
+  reviewed audit checkpoint do not prove absence of vulnerabilities.
+- Temporary Prisma effect and Nest CLI glob overrides remain.
+- Healthcare Case immutability evidence remains partial.
+- A timed-out preference POST may still complete server-side.
+- Concurrent purchase catalog deactivation is not certified.
+- Higher local Web test parallelism remains unvalidated.
+- Isolated purchase and inventory E2E evidence remains local.
+- Historical external R2 object recovery remains unverified.
+- The active QA database and production are not certified.
+- Production deployment remains BLOCKED.
+
+### Completion gate
+
+Technical stabilization is complete.
+Administrative closure and development resumption require the final
+documentation PR, post-merge CI, synchronized QA CI and explicit
+owner approval under the branch stabilization policy.
+
+No residual obligation is closed by this record.
