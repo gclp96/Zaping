@@ -21,8 +21,8 @@ describe('OrganizationService', () => {
     update: jest.fn(),
   };
   const models = { branch, warehouse, storageLocation };
-  const transaction = jest.fn(
-    (callback: (tx: typeof models) => unknown) => callback(models),
+  const transaction = jest.fn((callback: (tx: typeof models) => unknown) =>
+    callback(models),
   );
   const service = new OrganizationService({
     ...models,
