@@ -209,3 +209,43 @@ checks, explicit remote integration authorization and CI remain mandatory.
 
 No remote branch operation, force push, deployment or persistent
 database migration is authorized by this record.
+
+
+### STAB-07 official integration checkpoint (2026-12-04)
+
+#### EX-002 - CLOSED
+
+- Publication and merge explicitly authorized by the project owner.
+- Stabilization PR #306 merged through protected main.
+- Reviewed candidate: e7199a92db4604cce2408bd14f4b2969db361508.
+- Official main: bc093073f6dbca9068cc2de374e279c4433c1efb.
+- Preserved tree: 0e3df5d4b00a9b86f13bcd25721555f84a63c11c.
+- Candidate publication CI: 47394223859, PASS.
+- Pull request CI: 47394246578, PASS.
+- Post-merge CI: 47396404603, PASS.
+- All four required checks passed.
+- CR-STAB-001: CLOSED; normal branch and descendant commit
+  PostgreSQL acceptance 16/16 PASS, cleanup PASS, exit code 0.
+- QA-ENV-003 remains MITIGATED / MONITORING.
+
+#### EX-003 - APPROVED / LOCAL RECONCILIATION PASS
+
+- Authorization date: 2026-12-04.
+- Scope: historical QA ancestry reconciliation and documentation.
+- Canonical base: bc093073f6dbca9068cc2de374e279c4433c1efb.
+- Historical QA: f1382d082cf81ee3251cbd966467908b0c7b97e3.
+- Local ours merge: fa84691c1f31ae1569dfb4c0f60c6c30450dd0c0.
+- Both parent identities verified.
+- Exact tree equality with canonical main: PASS.
+- Main and historical QA ancestry: PASS.
+- QA fast-forward eligibility: PASS.
+- Functional changes: none.
+
+The 17 historical commit dispositions remain binding.
+History reconciliation is not functional delivery.
+
+Publication and PR creation are authorized. Remote merge and
+QA synchronization require separate owner authorization.
+
+No production deployment, force push, branch deletion, persistent
+database migration or protection bypass is authorized.

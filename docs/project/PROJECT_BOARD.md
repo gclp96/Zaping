@@ -4357,3 +4357,36 @@ obligations, not delivered functionality.
 
 QA-ENV-003 remains MITIGATED / MONITORING.
 STAB-08 and production deployment remain blocked.
+
+
+### STAB-07 official integration checkpoint (2026-12-04)
+
+| Work item | Status |
+| --- | --- |
+| EX-002 / PR #306 | CLOSED / MERGED / CI PASS |
+| STAB-03 | INTEGRATED |
+| STAB-04 / PUR-ACTIVE-01 | INTEGRATED |
+| STAB-05 | INTEGRATED |
+| QA-INV-001 | INTEGRATED |
+| STAB-06 | INTEGRATED |
+| QA-ENV-003 | MITIGATED / MONITORING |
+| CR-STAB-001 | CLOSED |
+| EX-003 | APPROVED |
+| STAB-07 historical reconciliation | LOCAL PASS |
+| Remote reconciliation PR | PENDING |
+| QA fast-forward | NOT AUTHORIZED |
+| STAB-08 | PENDING |
+
+Official stabilization commit:
+bc093073f6dbca9068cc2de374e279c4433c1efb.
+
+Post-merge CI 47396404603: all four required jobs PASS.
+
+Local historical reconciliation:
+fa84691c1f31ae1569dfb4c0f60c6c30450dd0c0.
+
+The reconciliation merge preserves the exact stabilized main tree.
+Only documentation changes are permitted in the reconciliation PR.
+
+Deferred Zaping Files and CRM documentation obligations remain open.
+Production deployment remains blocked.
