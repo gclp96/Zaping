@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module';
 import { CustomersModule } from './customers/customers.module';
 import { ProductsModule } from './products/products.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { OrganizationModule } from './organization/organization.module';
 import { CompaniesModule } from './companies/companies.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { QuotesModule } from './quotes/quotes.module';
@@ -45,6 +46,7 @@ import { healthcareCompanyTransactionTimeoutConfiguration } from './healthcare/c
     ProductsModule,
     InventoryModule,
     CompaniesModule,
+    OrganizationModule,
     DashboardModule,
     QuotesModule,
     PurchasesModule,

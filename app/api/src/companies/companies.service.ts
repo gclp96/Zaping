@@ -1,3 +1,4 @@
+import { defaultOrganization } from '../organization/organization-defaults';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { UpdateCompanyCommercialDto } from './dto/update-company-commercial.dto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -59,7 +60,7 @@ export class CompaniesService {
     phone?: string;
   }) {
     return this.prisma.company.create({
-      data,
+      data: { ...data, branches: defaultOrganization() },
     });
   }
 }

@@ -12,6 +12,7 @@ import PageHeader from '@/app/components/ui/layout/PageHeader';
 import Section from '@/app/components/ui/layout/Section';
 import { api } from '@/services/api';
 import { getApiErrorMessage } from '@/services/errors';
+import OrganizationSettings from './OrganizationSettings';
 
 type CompanyFiscalProfile = {
   id: string;
@@ -25,6 +26,7 @@ type CompanyFiscalProfile = {
 export default function CompanySettingsPage() {
   const session = useAuthenticatedSession();
   const allowed = session.status === 'success' && session.user.role === 'ADMIN';
+  const [activeTab, setActiveTab] = useState<'fiscal' | 'organization'>('fiscal');
   const [company, setCompany] = useState<CompanyFiscalProfile | null>(null);
   const [fiscalAddress, setFiscalAddress] = useState('');
   const [placeOfIssue, setPlaceOfIssue] = useState('');
@@ -82,15 +84,42 @@ export default function CompanySettingsPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Datos fiscales de empresa"
-        description="Estos datos aparecerán en las órdenes de compra emitidas."
+        title="Configuración de empresa"
+        description="Administra los datos fiscales y la estructura organizacional."
       />
       {session.status === 'success' && !allowed ? (
         <ForbiddenState />
-      ) : session.status === 'loading' || loading ? (
-        <Loading message="Cargando datos fiscales..." />
+      ) : !allowed ? (
+        <Loading message="Cargando configuración..." />
       ) : (
-        <Section>
+        <>
+          <div role="tablist" aria-label="Configuración de empresa" className="flex flex-wrap gap-2 border-b border-border">
+            {(['fiscal', 'organization'] as const).map((tab) => (
+              <button
+                key={tab}
+                id={'settings-tab-' + tab}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                aria-controls={'settings-panel-' + tab}
+                tabIndex={activeTab === tab ? 0 : -1}
+                onClick={() => setActiveTab(tab)}
+                onKeyDown={(event) => {
+                  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                  event.preventDefault();
+                  const next = event.key === 'Home' ? 'fiscal' : event.key === 'End' ? 'organization' : tab === 'fiscal' ? 'organization' : 'fiscal';
+                  setActiveTab(next);
+                  document.getElementById('settings-tab-' + next)?.focus();
+                }}
+                className={`border-b-2 px-4 py-3 text-sm font-medium transition-colors ${activeTab === tab ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-600 hover:text-gray-900'}`}
+              >
+                {tab === 'fiscal' ? 'Datos fiscales' : 'Sucursales y almacenes'}
+              </button>
+            ))}
+          </div>
+          <div id="settings-panel-fiscal" role="tabpanel" aria-labelledby="settings-tab-fiscal" hidden={activeTab !== 'fiscal'}>
+          <Section title="Datos fiscales" description="Estos datos aparecerán en las órdenes de compra emitidas.">
+          {loading ? <Loading message="Cargando datos fiscales..." /> : null}
           {company ? (
             <form
               className="max-w-2xl space-y-4"
@@ -139,7 +168,12 @@ export default function CompanySettingsPage() {
           ) : error ? (
             <p role="alert" className="text-sm text-red-700">{error}</p>
           ) : null}
-        </Section>
+          </Section>
+          </div>
+          <div id="settings-panel-organization" role="tabpanel" aria-labelledby="settings-tab-organization" hidden={activeTab !== 'organization'}>
+            <OrganizationSettings key={session.user.companyId} />
+          </div>
+        </>
       )}
     </PageContainer>
   );
