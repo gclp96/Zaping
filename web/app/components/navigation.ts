@@ -160,7 +160,7 @@ export const navigationGroups: NavigationGroup[] = [
         visibleForRoles: ["ADMIN"],
       },
       {
-        label: "Datos fiscales de empresa",
+        label: "Configuración de empresa",
         href: "/company-settings",
         icon: Building2,
         visibleForRoles: ["ADMIN"],
