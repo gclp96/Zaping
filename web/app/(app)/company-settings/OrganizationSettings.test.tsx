@@ -28,10 +28,10 @@ describe('OrganizationSettings', () => {
     render(<OrganizationSettings />);
     await user.click(await screen.findByRole('button', { name: 'Editar ubicación' }));
     const dialog = await screen.findByRole('dialog', { name: 'Editar ubicación: Estante A' });
-    const code = within(dialog).getByLabelText('Código') as HTMLInputElement;
+    const code = within(dialog).getByLabelText(/^Código\s*\*?$/) as HTMLInputElement;
     expect(code.disabled).toBe(true);
     expect(code.value).toBe('A01');
-    const name = within(dialog).getByLabelText('Nombre');
+    const name = within(dialog).getByLabelText(/^Nombre\s*\*?$/);
     await user.clear(name);
     await user.type(name, 'Estante A - Nivel 1');
     await user.click(within(dialog).getByRole('button', { name: 'Guardar cambios' }));
