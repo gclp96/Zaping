@@ -94,6 +94,10 @@ function mockAuthSuccess(session: AuthenticatedSession = adminSession) {
       return { data: session } as never;
     }
 
+    if (String(url) === "/branch-access/me") {
+      return { data: { primaryBranchId: null, version: 0, grants: [] } } as never;
+    }
+
     throw new Error(`Unexpected endpoint ${String(url)}`);
   });
 }
@@ -279,7 +283,7 @@ describe("AppShell session gate", () => {
         .getAttribute("aria-expanded"),
     ).toBe("false");
     expect(screen.getAllByRole("main")).toHaveLength(1);
-    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === "/auth/me")).toHaveLength(1);
   });
 
   it("closes the mobile drawer at 1280 after opening at 1279, restores scroll and moves focus to visible content", async () => {
@@ -309,7 +313,7 @@ describe("AppShell session gate", () => {
       "change",
       expect.any(Function),
     );
-    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === "/auth/me")).toHaveLength(1);
     expect(window.localStorage.getItem("token")).toBe("valid-token");
 
     act(() => viewport.resize(1279));
@@ -441,7 +445,7 @@ describe("AppShell session gate", () => {
 
     expect(await screen.findByTestId("protected-child")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Usuarios" })).toBeTruthy();
-    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === "/auth/me")).toHaveLength(1);
     expect(api.get).toHaveBeenCalledWith("/auth/me");
   });
 

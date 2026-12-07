@@ -23,7 +23,7 @@ export type AuthenticatedSession = {
 
 export type AuthenticatedSessionState =
   | { status: "loading" }
-  | { status: "success"; user: AuthenticatedSession }
+  | { status: "success"; user: AuthenticatedSession; sessionToken: string | null }
   | { status: "unauthenticated" }
   | { status: "error"; message: string };
 
@@ -35,39 +35,41 @@ type SessionLoadOptions = {
   requireToken?: boolean;
 };
 
-export function hasStoredAuthToken(): boolean {
-  if (typeof window === "undefined") {
-    return false;
-  }
-
+export function getStoredAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
   try {
-    return Boolean(window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY));
+    return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
   } catch {
-    return false;
+    return null;
   }
 }
 
+export function hasStoredAuthToken(): boolean {
+  return Boolean(getStoredAuthToken());
+}
+
 let cachedSession: AuthenticatedSession | null = null;
-let sessionRequest: Promise<AuthenticatedSession> | null = null;
+let sessionRequest: Promise<AuthenticatedSession | null> | null = null;
+let sessionToken: string | null = null;
 let sessionGeneration = 0;
 
 export async function loadAuthenticatedSession({
   requireToken = false,
 }: SessionLoadOptions = {}): Promise<AuthenticatedSession | null> {
-  if (requireToken && !hasStoredAuthToken()) {
-    cachedSession = null;
-    return null;
+  const token = getStoredAuthToken();
+  if (token !== sessionToken) {
+    clearAuthenticatedSessionCache();
+    sessionToken = token;
   }
-
-  if (cachedSession && (!requireToken || hasStoredAuthToken())) {
-    return cachedSession;
-  }
+  if (requireToken && !token) return null;
+  if (cachedSession) return cachedSession;
 
   const generation = sessionGeneration;
   sessionRequest ??= api
     .get<AuthenticatedSession>("/auth/me")
     .then((response) => {
-      if (generation === sessionGeneration) cachedSession = response.data;
+      if (generation !== sessionGeneration || getStoredAuthToken() !== token) return null;
+      cachedSession = response.data;
       return response.data;
     })
     .finally(() => {
@@ -81,6 +83,7 @@ export function clearAuthenticatedSessionCache() {
   sessionGeneration += 1;
   cachedSession = null;
   sessionRequest = null;
+  sessionToken = null;
 }
 
 export function clearAuthenticatedSession() {
@@ -101,8 +104,8 @@ export function useAuthenticatedSession({
   requireToken = false,
 }: SessionLoadOptions = {}): AuthenticatedSessionHookState {
   const [state, setState] = useState<AuthenticatedSessionState>(() =>
-    cachedSession && (!requireToken || hasStoredAuthToken())
-      ? { status: "success", user: cachedSession }
+    cachedSession && sessionToken === getStoredAuthToken() && (!requireToken || hasStoredAuthToken())
+      ? { status: "success", user: cachedSession, sessionToken }
       : { status: "loading" },
   );
   const [retryVersion, setRetryVersion] = useState(0);
@@ -124,16 +127,17 @@ export function useAuthenticatedSession({
       };
     }
 
+    const token = getStoredAuthToken();
     loadAuthenticatedSession({ requireToken })
       .then((user) => {
         if (!mounted) return;
 
-        if (!user) {
+        if (!user || token !== getStoredAuthToken()) {
           setState({ status: "unauthenticated" });
           return;
         }
 
-        setState({ status: "success", user });
+        setState({ status: "success", user, sessionToken: token });
       })
       .catch((error: unknown) => {
         if (mounted) {
