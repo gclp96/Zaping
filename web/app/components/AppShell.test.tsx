@@ -19,6 +19,7 @@ import {
 import { api } from "@/services/api";
 
 import AppShell from "./AppShell";
+import { branchPreferenceKey } from "@/app/branch-context/branch-context.storage";
 
 const navigationMock = vi.hoisted(() => ({
   pathname: "/products",
@@ -210,6 +211,44 @@ describe("AppShell session gate", () => {
       ).toBe("SALES");
     },
   );
+
+  it("integrates the branch selector, preserves it on navigation and clears the preference at logout", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("token", "valid-token");
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url === "/auth/me") return { data: adminSession } as never;
+      if (url === "/branch-access/me") return { data: {
+        primaryBranchId: "hmo",
+        version: 1,
+        grants: [
+          { branchId: "hmo", code: "PRINCIPAL", name: "Hermosillo", canRead: true, canOperate: true },
+          { branchId: "nog", code: "NOG", name: "Nogales", canRead: true, canOperate: false },
+        ],
+      } } as never;
+      throw new Error("Unexpected endpoint");
+    });
+    const key = branchPreferenceKey({ companyId: adminSession.companyId, userId: adminSession.id });
+    const view = renderShell();
+    await user.click(await screen.findByRole("button", { name: /Sucursal activa: Hermosillo/ }));
+    await user.click(await screen.findByRole("button", { name: /Nogales.*Solo consulta/ }));
+    expect(localStorage.getItem(key)).toBe("nog");
+    navigationMock.pathname = "/home";
+    view.rerender(<AppShell><div>Home child</div></AppShell>);
+    expect(screen.getByRole("button", { name: /Sucursal activa: Nogales/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cuenta de Admin Test" }));
+    await user.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sucursal activa/ })).toBeNull();
+  });
+
+  it("does not reuse a cached session for a changed token", async () => {
+    localStorage.setItem("token", "first-token");
+    mockAuthSuccess(adminSession);
+    expect((await loadAuthenticatedSession({ requireToken: true }))?.id).toBe(adminSession.id);
+    localStorage.setItem("token", "second-token");
+    mockAuthSuccess(salesSession);
+    expect((await loadAuthenticatedSession({ requireToken: true }))?.id).toBe(salesSession.id);
+  });
 
   it("keeps account actions outside the drawer and logs out through the header", async () => {
     const user = userEvent.setup();

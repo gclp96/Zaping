@@ -65,7 +65,7 @@ export default function BranchSelector() {
       >
         <MapPin aria-hidden="true" size={16} className="shrink-0 text-primary" />
         <span className="min-w-0">
-          <span className="block text-[11px] leading-tight text-text-muted">Sucursal activa</span>
+          <span className="block text-[11px] leading-tight text-text-muted">Sucursal · sin filtro</span>
           <span className="block truncate text-xs font-semibold sm:text-sm">{label}</span>
           {permission ? <span className="block truncate text-[10px] leading-tight text-text-secondary">{permission}</span> : null}
         </span>
