@@ -559,6 +559,8 @@ model PurchaseReceiptItem {
 }
 
 model Company {
+  branches Branch[]
+
   dispatchCorrections HealthcareCaseDispatchCorrection[]
 
   caseReconciliations HealthcareCaseReconciliation[]
@@ -2208,4 +2210,50 @@ model SupplierDocumentAttachment {
 
   @@unique([companyId, storageKey])
   @@index([companyId, documentId, status, createdAt])
+}
+
+model Branch {
+  id        String   @id @default(uuid())
+  companyId String
+  code      String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  warehouses Warehouse[]
+
+  @@unique([id, companyId])
+  @@unique([companyId, code])
+}
+
+model Warehouse {
+  id        String   @id @default(uuid())
+  companyId String
+  branchId  String
+  code      String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch    Branch            @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  locations StorageLocation[]
+
+  @@unique([id, companyId])
+  @@unique([companyId, branchId, code])
+}
+
+model StorageLocation {
+  id          String   @id @default(uuid())
+  companyId   String
+  warehouseId String
+  code        String
+  name        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  warehouse Warehouse @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([id, companyId])
+  @@unique([companyId, warehouseId, code])
 }

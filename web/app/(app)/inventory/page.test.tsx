@@ -857,8 +857,9 @@ describe('InventoryPage', () => {
     expect(
       await screen.findByText('Movimientos de la recepción REC-000001'),
     ).toBeTruthy();
-    expect(screen.getByText('Recepción REC-000001 de compra OC-000001'))
-      .toBeTruthy();
+    expect(
+      await screen.findByText('Recepción REC-000001 de compra OC-000001'),
+    ).toBeTruthy();
     expect(
       screen
         .getByRole('link', { name: 'Volver a recepción' })

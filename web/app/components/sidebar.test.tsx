@@ -22,7 +22,7 @@ const expectedNavigation = [
   ["Médicos", "/doctors"],
   ["Hospitales", "/hospitals"],
   ["Usuarios", "/users"],
-  ["Datos fiscales de empresa", "/company-settings"],
+  ["Configuración de empresa", "/company-settings"],
 ] as const;
 
 afterEach(() => {
@@ -82,9 +82,9 @@ describe("Sidebar", () => {
         visible: expectedNavigation
           .map(([label]) => label)
           .filter(
-            (label) => label !== "Usuarios" && label !== "Datos fiscales de empresa",
+            (label) => label !== "Usuarios" && label !== "Configuración de empresa",
           ),
-        hidden: ["Usuarios", "Datos fiscales de empresa"],
+        hidden: ["Usuarios", "Configuración de empresa"],
       },
       {
         role: "SALES" as const,
@@ -108,7 +108,7 @@ describe("Sidebar", () => {
           "Documentos de proveedor",
           "Equipos",
           "Usuarios",
-          "Datos fiscales de empresa",
+          "Configuración de empresa",
         ],
       },
       {
@@ -127,7 +127,7 @@ describe("Sidebar", () => {
           "Médicos",
           "Hospitales",
         ],
-        hidden: ["Clientes", "Cotizaciones", "Ventas", "Documentos de proveedor", "Usuarios", "Datos fiscales de empresa"],
+        hidden: ["Clientes", "Cotizaciones", "Ventas", "Documentos de proveedor", "Usuarios", "Configuración de empresa"],
       },
     ];
 
