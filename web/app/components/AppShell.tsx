@@ -239,7 +239,7 @@ export default function AppShell({ children }: AppShellProps) {
         <AppHeader
           pathname={pathname}
           user={user}
-          branchSelector={<BranchSelector key={pathname} />}
+          branchSelector={<BranchSelector key={"branch-selector:" + pathname} />}
           onLogout={logout}
           title={title}
           mobileNavigationId={MOBILE_NAVIGATION_ID}
