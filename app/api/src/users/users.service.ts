@@ -1,12 +1,15 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
+import { AuthenticatedUser } from '../auth/interfaces/authenticated-request.interface';
+import { replaceBranchAccessInTransaction } from '../branch-access/branch-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -51,7 +54,11 @@ export class UsersService {
     return user;
   }
 
-  async create(companyId: string, dto: CreateUserDto): Promise<SafeUser> {
+  async create(
+    companyId: string,
+    dto: CreateUserDto,
+    actor?: AuthenticatedUser,
+  ): Promise<SafeUser> {
     const existingUser = await this.prisma.user.findUnique({
       where: { email: dto.email },
       select: { id: true },
@@ -63,20 +70,43 @@ export class UsersService {
 
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
-    return this.prisma.user.create({
-      data: {
-        companyId,
-        firstName: dto.firstName,
-        lastName: dto.lastName,
-        email: dto.email,
-        passwordHash,
-        role: dto.role,
-        canAdjustPurchaseUnitCost:
-          dto.role === UserRole.WAREHOUSE &&
-          dto.canAdjustPurchaseUnitCost === true,
-      },
-      select: safeUserSelect,
-    });
+    const data = {
+      companyId,
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+      email: dto.email,
+      passwordHash,
+      role: dto.role,
+      canAdjustPurchaseUnitCost:
+        dto.role === UserRole.WAREHOUSE &&
+        dto.canAdjustPurchaseUnitCost === true,
+    };
+
+    if (dto.branchAccess !== undefined) {
+      if (
+        !actor ||
+        actor.companyId !== companyId ||
+        actor.role !== UserRole.ADMIN
+      ) {
+        throw new ForbiddenException();
+      }
+      const branchAccess = dto.branchAccess;
+      if (branchAccess.version !== 0) {
+        throw new BadRequestException('La revisión inicial debe ser cero');
+      }
+      return this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({ data, select: safeUserSelect });
+        await replaceBranchAccessInTransaction(
+          tx,
+          actor,
+          user.id,
+          branchAccess,
+        );
+        return user;
+      });
+    }
+
+    return this.prisma.user.create({ data, select: safeUserSelect });
   }
 
   async update(

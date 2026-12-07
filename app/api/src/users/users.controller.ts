@@ -26,7 +26,9 @@ export class UsersController {
 
   @Post()
   create(@Req() req: AuthenticatedRequest, @Body() dto: CreateUserDto) {
-    return this.usersService.create(req.user.companyId, dto);
+    return dto.branchAccess === undefined
+      ? this.usersService.create(req.user.companyId, dto)
+      : this.usersService.create(req.user.companyId, dto, req.user);
   }
 
   @Get()
