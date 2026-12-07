@@ -27,7 +27,11 @@ import Section from "@/app/components/ui/layout/Section";
 import { api } from "@/services/api";
 import { getApiErrorMessage, isForbiddenError } from "@/services/errors";
 
+import BranchAccessFields from "./BranchAccessFields";
+import BranchAccessDialog from "./BranchAccessDialog";
 import type {
+  BranchAccessPayload,
+  BranchOption,
   CreateUserPayload,
   UpdateUserPayload,
   User,
@@ -116,6 +120,10 @@ export default function UsersPage() {
   const [pageIndex, setPageIndex] = useState(0);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [formOpen, setFormOpen] = useState(false);
+  const [accessUser, setAccessUser] = useState<User | null>(null);
+  const [createAccess, setCreateAccess] = useState<BranchAccessPayload | null>(null);
+  const [createBranches, setCreateBranches] = useState<BranchOption[]>([]);
+  const [loadingBranches, setLoadingBranches] = useState(false);
   const [formMode, setFormMode] = useState<FormMode>("create");
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [formValues, setFormValues] =
@@ -184,6 +192,8 @@ export default function UsersPage() {
   }
 
   function resetForm() {
+    setCreateAccess(null);
+    setCreateBranches([]);
     setFormValues(initialFormValues);
     setFormErrors({});
     setFormApiError("");
@@ -214,13 +224,33 @@ export default function UsersPage() {
   }
 
   function closeFormModal() {
-    if (saving) {
+    if (saving || loadingBranches) {
       return;
     }
 
     setFormOpen(false);
     setEditingUser(null);
     resetForm();
+  }
+
+  async function enableCustomAccess() {
+    setLoadingBranches(true);
+    setFormApiError("");
+    try {
+      const response = await api.get<BranchOption[]>("/organization");
+      const branches = response.data;
+      const primary = branches.find((branch) => branch.code === "PRINCIPAL");
+      setCreateBranches(branches);
+      setCreateAccess({
+        version: 0,
+        primaryBranchId: primary?.id ?? null,
+        grants: primary ? [{ branchId: primary.id, canRead: true, canOperate: true }] : [],
+      });
+    } catch (error: unknown) {
+      setFormApiError(getApiErrorMessage(error, "No fue posible cargar las sucursales."));
+    } finally {
+      setLoadingBranches(false);
+    }
   }
 
   function updateFormValue(field: keyof UserFormValues, value: string) {
@@ -267,7 +297,7 @@ export default function UsersPage() {
   }
 
   async function handleSubmitUser() {
-    if (saving || !validateForm()) {
+    if (saving || loadingBranches || !validateForm()) {
       return;
     }
 
@@ -283,6 +313,7 @@ export default function UsersPage() {
           role: formValues.role as UserRole,
           canAdjustPurchaseUnitCost: formValues.role === 'WAREHOUSE' && formValues.canAdjustPurchaseUnitCost,
           password: formValues.password,
+          ...(createAccess ? { branchAccess: createAccess } : {}),
         };
 
         await api.post("/users", payload);
@@ -510,6 +541,11 @@ export default function UsersPage() {
             label: "Editar",
             onSelect: openEditModal,
           },
+          {
+            id: "branch-access",
+            label: "Permisos multisucursal",
+            onSelect: setAccessUser,
+          },
           user.isActive
             ? {
                 id: "deactivate",
@@ -662,7 +698,7 @@ export default function UsersPage() {
       <Modal
         isOpen={formOpen}
         title={formMode === "create" ? "Nuevo usuario" : "Editar usuario"}
-        dismissible={!saving}
+        dismissible={!saving && !loadingBranches}
         onClose={closeFormModal}
       >
         <form
@@ -772,6 +808,21 @@ export default function UsersPage() {
             </p>
           ) : null}
 
+          {formMode === "create" ? (
+            <div className="space-y-3 rounded-lg border border-border p-3">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input type="checkbox" checked={createAccess !== null || loadingBranches} disabled={saving || loadingBranches} onChange={(event) => {
+                  if (event.target.checked) void enableCustomAccess();
+                  else setCreateAccess(null);
+                }} />
+                Personalizar permisos multisucursal
+              </label>
+              {loadingBranches ? <Loading message="Cargando sucursales..." /> : createAccess ? (
+                <BranchAccessFields branches={createBranches} value={createAccess} onChange={setCreateAccess} disabled={saving} />
+              ) : <p className="text-sm text-text-muted">Se asignará la sucursal predeterminada cuando exista.</p>}
+            </div>
+          ) : null}
+
           {formApiError ? (
             <p role="alert" className="text-sm text-red-700">
               {formApiError}
@@ -782,17 +833,19 @@ export default function UsersPage() {
             <Button
               type="button"
               variant="outline"
-              disabled={saving}
+              disabled={saving || loadingBranches}
               onClick={closeFormModal}
             >
               Cancelar
             </Button>
-            <Button type="submit" loading={saving} loadingText="Guardando...">
+            <Button type="submit" disabled={loadingBranches} loading={saving} loadingText="Guardando...">
               {formMode === "create" ? "Crear usuario" : "Guardar cambios"}
             </Button>
           </div>
         </form>
       </Modal>
+
+      {accessUser ? <BranchAccessDialog key={accessUser.id} user={accessUser} onClose={() => setAccessUser(null)} /> : null}
 
       <ConfirmDialog
         isOpen={userToDeactivate !== null}

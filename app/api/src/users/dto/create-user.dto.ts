@@ -1,4 +1,9 @@
+import { Type } from 'class-transformer';
+import { ReplaceBranchAccessDto } from '../../branch-access/dto/replace-branch-access.dto';
 import {
+  IsObject,
+  ValidateIf,
+  ValidateNested,
   IsBoolean,
   IsEmail,
   IsEnum,
@@ -29,4 +34,10 @@ export class CreateUserDto {
   @IsOptional()
   @IsBoolean()
   canAdjustPurchaseUnitCost?: boolean;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ReplaceBranchAccessDto)
+  branchAccess?: ReplaceBranchAccessDto;
 }

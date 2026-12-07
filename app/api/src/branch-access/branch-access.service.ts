@@ -55,7 +55,11 @@ function snapshot(record: AccessRecord) {
 
 export function validateBranchAccess(dto: ReplaceBranchAccessDto): string[] {
   const ids = dto.grants.map((grant) => {
-    if (!grant || grant.canRead !== true || typeof grant.canOperate !== 'boolean') {
+    if (
+      !grant ||
+      grant.canRead !== true ||
+      typeof grant.canOperate !== 'boolean'
+    ) {
       throw new BadRequestException('La operación requiere consulta');
     }
     return grant.branchId;
@@ -72,34 +76,99 @@ export function validateBranchAccess(dto: ReplaceBranchAccessDto): string[] {
   return ids;
 }
 
+async function readAccess(
+  db: Prisma.TransactionClient,
+  companyId: string,
+  userId: string,
+  activeOnly = false,
+) {
+  const record = await db.user.findFirst({
+    where: { id: userId, companyId, ...(activeOnly ? { isActive: true } : {}) },
+    select: accessSelect,
+  });
+  if (!record) throw new NotFoundException('Usuario no encontrado');
+  return record;
+}
+
+
+export async function replaceBranchAccessInTransaction(
+  tx: Prisma.TransactionClient,
+  actor: AuthenticatedUser,
+  userId: string,
+  dto: ReplaceBranchAccessDto,
+) {
+  const companyId = actor.companyId;
+  const admin = await tx.user.findFirst({
+    where: { id: actor.id, companyId, role: UserRole.ADMIN, isActive: true },
+    select: { id: true },
+  });
+  if (!admin) throw new ForbiddenException();
+  const ids = validateBranchAccess(dto);
+  const before = await readAccess(tx, companyId, userId);
+
+  if (before.branchAccessVersion !== dto.version) {
+    throw new ConflictException('Los permisos cambiaron; vuelve a cargar');
+  }
+  const count = await tx.branch.count({
+    where: { companyId, id: { in: ids } },
+  });
+  if (count !== ids.length) {
+    throw new NotFoundException('Sucursal no encontrada');
+  }
+
+  const claimed = await tx.user.updateMany({
+    where: { id: userId, companyId, branchAccessVersion: dto.version },
+    data: {
+      primaryBranchId: dto.primaryBranchId,
+      branchAccessVersion: { increment: 1 },
+    },
+  });
+  if (claimed.count !== 1) {
+    throw new ConflictException('Los permisos cambiaron; vuelve a cargar');
+  }
+
+  await tx.userBranchAccess.deleteMany({ where: { userId, companyId } });
+  if (dto.grants.length) {
+    await tx.userBranchAccess.createMany({
+      data: dto.grants.map(({ branchId, canRead, canOperate }) => ({
+        companyId,
+        userId,
+        branchId,
+        canRead,
+        canOperate,
+      })),
+    });
+  }
+
+  const after = await readAccess(tx, companyId, userId);
+  await tx.userBranchAccessAudit.create({
+    data: {
+      companyId,
+      userId,
+      actorId: actor.id,
+      revision: after.branchAccessVersion,
+      before: snapshot(before),
+      after: snapshot(after),
+    },
+  });
+  return context(after);
+}
+
 @Injectable()
 export class BranchAccessService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private async read(
-    db: Prisma.TransactionClient,
-    companyId: string,
-    userId: string,
-    activeOnly = false,
-  ) {
-    const record = await db.user.findFirst({
-      where: { id: userId, companyId, ...(activeOnly ? { isActive: true } : {}) },
-      select: accessSelect,
-    });
-    if (!record) throw new NotFoundException('Usuario no encontrado');
-    return record;
-  }
 
   async getOwn(user: AuthenticatedUser) {
     return this.prisma.$transaction(
-      async (tx) => context(await this.read(tx, user.companyId, user.id, true)),
+      async (tx) => context(await readAccess(tx, user.companyId, user.id, true)),
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
   }
 
   async getForUser(companyId: string, userId: string) {
     return this.prisma.$transaction(
-      async (tx) => context(await this.read(tx, companyId, userId)),
+      async (tx) => context(await readAccess(tx, companyId, userId)),
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
   }
@@ -132,70 +201,8 @@ export class BranchAccessService {
   ) {
     if (actor.role !== UserRole.ADMIN) throw new ForbiddenException();
     return this.prisma.$transaction((tx) =>
-      this.replaceInTransaction(tx, actor, userId, dto),
+      replaceBranchAccessInTransaction(tx, actor, userId, dto),
     );
   }
 
-  async replaceInTransaction(
-    tx: Prisma.TransactionClient,
-    actor: AuthenticatedUser,
-    userId: string,
-    dto: ReplaceBranchAccessDto,
-  ) {
-    const companyId = actor.companyId;
-    const admin = await tx.user.findFirst({
-      where: { id: actor.id, companyId, role: UserRole.ADMIN, isActive: true },
-      select: { id: true },
-    });
-    if (!admin) throw new ForbiddenException();
-    const ids = validateBranchAccess(dto);
-    const before = await this.read(tx, companyId, userId);
-
-    if (before.branchAccessVersion !== dto.version) {
-      throw new ConflictException('Los permisos cambiaron; vuelve a cargar');
-    }
-    const count = await tx.branch.count({
-      where: { companyId, id: { in: ids } },
-    });
-    if (count !== ids.length) {
-      throw new NotFoundException('Sucursal no encontrada');
-    }
-
-    const claimed = await tx.user.updateMany({
-      where: { id: userId, companyId, branchAccessVersion: dto.version },
-      data: {
-        primaryBranchId: dto.primaryBranchId,
-        branchAccessVersion: { increment: 1 },
-      },
-    });
-    if (claimed.count !== 1) {
-      throw new ConflictException('Los permisos cambiaron; vuelve a cargar');
-    }
-
-    await tx.userBranchAccess.deleteMany({ where: { userId, companyId } });
-    if (dto.grants.length) {
-      await tx.userBranchAccess.createMany({
-        data: dto.grants.map(({ branchId, canRead, canOperate }) => ({
-          companyId,
-          userId,
-          branchId,
-          canRead,
-          canOperate,
-        })),
-      });
-    }
-
-    const after = await this.read(tx, companyId, userId);
-    await tx.userBranchAccessAudit.create({
-      data: {
-        companyId,
-        userId,
-        actorId: actor.id,
-        revision: after.branchAccessVersion,
-        before: snapshot(before),
-        after: snapshot(after),
-      },
-    });
-    return context(after);
-  }
 }

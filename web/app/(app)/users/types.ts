@@ -16,6 +16,7 @@ export type User = {
 };
 
 export type CreateUserPayload = {
+  branchAccess?: BranchAccessPayload;
   canAdjustPurchaseUnitCost?: boolean;
   firstName: string;
   lastName: string;
@@ -30,4 +31,12 @@ export type UpdateUserPayload = {
   lastName: string;
   email: string;
   role: UserRole;
+};
+
+export type BranchOption = { id: string; code: string; name: string };
+
+export type BranchAccessPayload = {
+  version: number;
+  primaryBranchId: string | null;
+  grants: { branchId: string; canRead: true; canOperate: boolean }[];
 };
