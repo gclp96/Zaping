@@ -22,6 +22,7 @@ vi.mock('@/services/errors', () => ({
 function setRole(role: UserRole) {
   vi.mocked(useAuthenticatedSession).mockReturnValue({
     status: 'success',
+    sessionToken: 'qa-token',
     retry: vi.fn(),
     user: {
       id: 'actor-1',
