@@ -29,7 +29,7 @@ export class ReplaceBranchAccessDto {
   @Max(2147483646)
   version!: number;
 
-  @ValidateIf((_object, value) => value !== null)
+  @ValidateIf((_object: unknown, value: unknown) => value !== null)
   @IsUUID()
   primaryBranchId!: string | null;
 

@@ -83,7 +83,11 @@ export class UsersService {
     };
 
     if (dto.branchAccess !== undefined) {
-      if (!actor || actor.companyId !== companyId || actor.role !== UserRole.ADMIN) {
+      if (
+        !actor ||
+        actor.companyId !== companyId ||
+        actor.role !== UserRole.ADMIN
+      ) {
         throw new ForbiddenException();
       }
       const branchAccess = dto.branchAccess;

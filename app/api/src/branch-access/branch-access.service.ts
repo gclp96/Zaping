@@ -90,7 +90,6 @@ async function readAccess(
   return record;
 }
 
-
 export async function replaceBranchAccessInTransaction(
   tx: Prisma.TransactionClient,
   actor: AuthenticatedUser,
@@ -158,7 +157,6 @@ export async function replaceBranchAccessInTransaction(
 export class BranchAccessService {
   constructor(private readonly prisma: PrismaService) {}
 
-
   async getOwn(user: AuthenticatedUser) {
     return this.prisma.$transaction(
       async (tx) => context(await readAccess(tx, user.companyId, user.id, true)),
@@ -204,5 +202,4 @@ export class BranchAccessService {
       replaceBranchAccessInTransaction(tx, actor, userId, dto),
     );
   }
-
 }

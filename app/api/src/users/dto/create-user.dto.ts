@@ -35,7 +35,7 @@ export class CreateUserDto {
   @IsBoolean()
   canAdjustPurchaseUnitCost?: boolean;
 
-  @ValidateIf((_object, value) => value !== undefined)
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
   @IsObject()
   @ValidateNested()
   @Type(() => ReplaceBranchAccessDto)
