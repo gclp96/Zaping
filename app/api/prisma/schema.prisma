@@ -703,6 +703,13 @@ enum HealthcareCaseKitItemLifecycle {
 }
 
 model User {
+  primaryBranchId String?
+  branchAccessVersion Int @default(0)
+  primaryBranch Branch? @relation("UserPrimaryBranch", fields: [primaryBranchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  branchAccess UserBranchAccess[]
+  branchAccessChanges UserBranchAccessAudit[] @relation("BranchAccessTarget")
+  branchAccessActions UserBranchAccessAudit[] @relation("BranchAccessActor")
+
   dispatchCorrectionsConfirmed HealthcareCaseDispatchCorrection[] @relation("DispatchCorrectionActor")
 
   createdReconciliations      HealthcareCaseReconciliation[]      @relation("ReconciliationCreatedBy")
@@ -2213,6 +2220,9 @@ model SupplierDocumentAttachment {
 }
 
 model Branch {
+  primaryUsers User[] @relation("UserPrimaryBranch")
+  userAccess UserBranchAccess[]
+
   id        String   @id @default(uuid())
   companyId String
   code      String
@@ -2256,4 +2266,35 @@ model StorageLocation {
 
   @@unique([id, companyId])
   @@unique([companyId, warehouseId, code])
+}
+
+model UserBranchAccess {
+  userId    String
+  companyId String
+  branchId  String
+  canRead   Boolean @default(true)
+  canOperate Boolean @default(false)
+
+  user User @relation(fields: [userId, companyId], references: [id, companyId], onDelete: Cascade, onUpdate: Restrict)
+  branch Branch @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([userId, companyId, branchId])
+  @@index([companyId, branchId])
+}
+
+model UserBranchAccessAudit {
+  id String @id @default(uuid())
+  companyId String
+  userId String
+  actorId String
+  revision Int
+  before Json
+  after Json
+  createdAt DateTime @default(now())
+
+  user User @relation("BranchAccessTarget", fields: [userId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  actor User @relation("BranchAccessActor", fields: [actorId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([userId, companyId, revision])
+  @@index([companyId, actorId])
 }
