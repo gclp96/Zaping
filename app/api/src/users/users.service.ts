@@ -96,7 +96,12 @@ export class UsersService {
       }
       return this.prisma.$transaction(async (tx) => {
         const user = await tx.user.create({ data, select: safeUserSelect });
-        await replaceBranchAccessInTransaction(tx, actor, user.id, branchAccess);
+        await replaceBranchAccessInTransaction(
+          tx,
+          actor,
+          user.id,
+          branchAccess,
+        );
         return user;
       });
     }

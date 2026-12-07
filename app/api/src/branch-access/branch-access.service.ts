@@ -159,7 +159,8 @@ export class BranchAccessService {
 
   async getOwn(user: AuthenticatedUser) {
     return this.prisma.$transaction(
-      async (tx) => context(await readAccess(tx, user.companyId, user.id, true)),
+      async (tx) =>
+        context(await readAccess(tx, user.companyId, user.id, true)),
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
   }
