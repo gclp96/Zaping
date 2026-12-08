@@ -5,6 +5,7 @@ import Button from "@/app/components/ui/Button";
 import Loading from "@/app/components/ui/Loading";
 import Modal from "@/app/components/ui/Modal";
 import { api } from "@/services/api";
+import { notifyBranchAccessChanged } from "@/app/branch-context/branch-context.storage";
 import { getApiErrorMessage } from "@/services/errors";
 import BranchAccessFields from "./BranchAccessFields";
 import type { BranchAccessPayload, BranchOption, User } from "./types";
@@ -53,6 +54,7 @@ export default function BranchAccessDialog({ user, onClose }: { user: User; onCl
     setError("");
     try {
       await api.patch("/users/" + user.id + "/branch-access", value);
+      notifyBranchAccessChanged({ companyId: user.companyId, userId: user.id });
       onClose();
     } catch (cause: unknown) {
       setError(getApiErrorMessage(cause, "No fue posible guardar los permisos."));

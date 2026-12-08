@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import AppHeader from "@/app/components/AppHeader";
+import BranchContextProvider from "@/app/branch-context/BranchContextProvider";
+import BranchSelector from "@/app/branch-context/BranchSelector";
+import { writeBranchPreference } from "@/app/branch-context/branch-context.storage";
 import {
   clearAuthenticatedSession,
   useAuthenticatedSession,
@@ -163,7 +166,10 @@ export default function AppShell({ children }: AppShellProps) {
   const title = getRouteTitle(pathname);
   const currentUserRole = sessionState.user.role;
 
+  const user = sessionState.user;
+
   function logout() {
+    writeBranchPreference({ companyId: user.companyId, userId: user.id }, null);
     clearAuthenticatedSession();
     setMobileNavigationOpen(false);
     setLoggedOut(true);
@@ -187,6 +193,7 @@ export default function AppShell({ children }: AppShellProps) {
   }
 
   return (
+    <BranchContextProvider companyId={user.companyId} userId={user.id} sessionToken={sessionState.sessionToken}>
     <div className="flex min-h-screen bg-surface-subtle text-text">
       <Sidebar
         id="desktop-navigation"
@@ -231,7 +238,8 @@ export default function AppShell({ children }: AppShellProps) {
       <div className="flex min-h-screen min-w-0 flex-1 flex-col">
         <AppHeader
           pathname={pathname}
-          user={sessionState.user}
+          user={user}
+          branchSelector={<BranchSelector key={"branch-selector:" + pathname} />}
           onLogout={logout}
           title={title}
           mobileNavigationId={MOBILE_NAVIGATION_ID}
@@ -247,5 +255,6 @@ export default function AppShell({ children }: AppShellProps) {
         </main>
       </div>
     </div>
+    </BranchContextProvider>
   );
 }

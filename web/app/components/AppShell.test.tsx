@@ -19,6 +19,7 @@ import {
 import { api } from "@/services/api";
 
 import AppShell from "./AppShell";
+import { branchPreferenceKey } from "@/app/branch-context/branch-context.storage";
 
 const navigationMock = vi.hoisted(() => ({
   pathname: "/products",
@@ -92,6 +93,10 @@ function mockAuthSuccess(session: AuthenticatedSession = adminSession) {
   vi.mocked(api.get).mockImplementation(async (url) => {
     if (String(url) === "/auth/me") {
       return { data: session } as never;
+    }
+
+    if (String(url) === "/branch-access/me") {
+      return { data: { primaryBranchId: null, version: 0, grants: [] } } as never;
     }
 
     throw new Error(`Unexpected endpoint ${String(url)}`);
@@ -207,6 +212,44 @@ describe("AppShell session gate", () => {
     },
   );
 
+  it("integrates the branch selector, preserves it on navigation and clears the preference at logout", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("token", "valid-token");
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      if (url === "/auth/me") return { data: adminSession } as never;
+      if (url === "/branch-access/me") return { data: {
+        primaryBranchId: "hmo",
+        version: 1,
+        grants: [
+          { branchId: "hmo", code: "PRINCIPAL", name: "Hermosillo", canRead: true, canOperate: true },
+          { branchId: "nog", code: "NOG", name: "Nogales", canRead: true, canOperate: false },
+        ],
+      } } as never;
+      throw new Error("Unexpected endpoint");
+    });
+    const key = branchPreferenceKey({ companyId: adminSession.companyId, userId: adminSession.id });
+    const view = renderShell();
+    await user.click(await screen.findByRole("button", { name: /Sucursal activa: Hermosillo/ }));
+    await user.click(await screen.findByRole("button", { name: /Nogales.*Solo consulta/ }));
+    expect(localStorage.getItem(key)).toBe("nog");
+    navigationMock.pathname = "/home";
+    view.rerender(<AppShell><div>Home child</div></AppShell>);
+    expect(screen.getByRole("button", { name: /Sucursal activa: Nogales/ })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cuenta de Admin Test" }));
+    await user.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sucursal activa/ })).toBeNull();
+  });
+
+  it("does not reuse a cached session for a changed token", async () => {
+    localStorage.setItem("token", "first-token");
+    mockAuthSuccess(adminSession);
+    expect((await loadAuthenticatedSession({ requireToken: true }))?.id).toBe(adminSession.id);
+    localStorage.setItem("token", "second-token");
+    mockAuthSuccess(salesSession);
+    expect((await loadAuthenticatedSession({ requireToken: true }))?.id).toBe(salesSession.id);
+  });
+
   it("keeps account actions outside the drawer and logs out through the header", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem("token", "valid-token");
@@ -279,7 +322,7 @@ describe("AppShell session gate", () => {
         .getAttribute("aria-expanded"),
     ).toBe("false");
     expect(screen.getAllByRole("main")).toHaveLength(1);
-    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === "/auth/me")).toHaveLength(1);
   });
 
   it("closes the mobile drawer at 1280 after opening at 1279, restores scroll and moves focus to visible content", async () => {
@@ -309,7 +352,7 @@ describe("AppShell session gate", () => {
       "change",
       expect.any(Function),
     );
-    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === "/auth/me")).toHaveLength(1);
     expect(window.localStorage.getItem("token")).toBe("valid-token");
 
     act(() => viewport.resize(1279));
@@ -441,7 +484,7 @@ describe("AppShell session gate", () => {
 
     expect(await screen.findByTestId("protected-child")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Usuarios" })).toBeTruthy();
-    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === "/auth/me")).toHaveLength(1);
     expect(api.get).toHaveBeenCalledWith("/auth/me");
   });
 
