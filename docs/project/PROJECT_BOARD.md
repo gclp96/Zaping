@@ -1,5 +1,54 @@
 Project Board — Zaping
 
+## Snapshot — Advanced Inventory V2 (2026-12-09)
+
+**M1 COMPLETE / M2 IN PROGRESS.**
+
+Main y QA sincronizados en `5b53b113461f500ce55bcf37de9a403ceeaae92e`, con divergencia 0/0 al cierre.
+
+| Milestone | Work item | Issue | PR | Estado |
+| --- | --- | --- | --- | --- |
+| M1 | INV-V2-01 — Organization Foundation | #309 | #310 | DONE |
+| M1 | INV-V2-02 — User Branch Access | #311 | #312 | DONE |
+| M1 | INV-V2-03 — Branch Context Selector | #313 | #314 | DONE |
+| M2 | INV-V2-04 — Physical Position Foundation | [#315](https://github.com/gclp96/Zaping/issues/315) | [#316](https://github.com/gclp96/Zaping/pull/316) | DONE |
+
+### Delivery record — INV-V2-04
+
+| Indicador | Resultado |
+| --- | --- |
+| Target aprobado | 8 SP |
+| Target completado | 8 SP |
+| Fecha de cierre | 2026-12-09 |
+| Acceptance Criteria | 11/11 PASS |
+| Quality Gates | 9/9 PASS |
+| CI finales | 20/20 PASS |
+| Historical upgrade pre-S1 | 9/9 PASS |
+| Replay histórico | 6/6 PASS |
+
+Las cifras de CI corresponden a las cuatro ejecuciones finales posteriores a FIX-01. [Documentación canónica de INV-V2-04](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-04--physical-position-foundation-315)
+
+### Alcance entregado
+
+Fundamentos de persistencia de posiciones físicas por almacén y ubicación interna, integridad multiempresa, unicidad, preservación histórica y barrera de activación con denegación por defecto. La entrega cubre exclusivamente la fase Expand de la estrategia Expand / Migrate / Activate.
+
+### Siguiente actividad
+
+**INV-V2-05 — REFINEMENT / NOT READY FOR IMPLEMENTATION.**
+
+Quedan pendientes el contrato técnico, las dependencias, el alcance, los criterios de aceptación, la matriz de pruebas, la estimación y la autorización de implementación.
+
+### Restricciones
+
+- Sin backfill ni distribución operativa de stock.
+- Sin activación de escritores o consultas por almacén.
+- Sin migraciones sobre bases persistentes.
+- Sin despliegue productivo.
+- Dispatcher legado deshabilitado.
+- Obligaciones residuales de estabilización vigentes.
+
+---
+
 ## Snapshot vigente — UX-007 Compras y Recepciones (24-nov-2026)
 
 **Estado: UX-007 COMPLETE / MERGED / UAT LOCAL ACCEPTED.** El cierre técnico y de pruebas está incorporado en `main@47ad3f298ecf27531ed0ef5ca514504ddbe461c8` (PR #297, #298 y #301). La PR #301 solo añadió dos archivos de pruebas de motivo obligatorio; CI 4/4 PASS (Agents, API, Historical upgrade pre-S1 y Web). **No declara despliegue productivo ni activación general de flags.**

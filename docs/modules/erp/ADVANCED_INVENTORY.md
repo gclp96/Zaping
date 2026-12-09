@@ -438,7 +438,7 @@ Candidato de implementación, no liberado. El selector de AppHeader consume GET 
 
 ## INV-V2-04 — Physical Position Foundation (#315)
 
-**Estado:** Implementation candidate / Local validation PASS.
+**Estado:** DONE / MERGED / QA CI PASS — 2026-12-09.
 
 **Milestone:** M2 — Inventory Core.
 
@@ -484,7 +484,7 @@ El runner `app/api/test/inventory-position-foundation.run.cjs` reproduce la inst
 
 Ejecución automatizada local: PASS.
 
-Se incorpora el job Inventory V2 Foundation al workflow CI, independiente de las bases de datos utilizadas por otros jobs. La ejecución remota y la validación del SHA candidato permanecen pendientes.
+El job Inventory V2 Foundation está integrado al workflow CI y usa una base desechable independiente de las utilizadas por otros jobs. Las validaciones del candidato, del pull request, de main y de QA concluyeron satisfactoriamente.
 
 El runner está asociado al contrato histórico de las migraciones 64 y 65. Los incrementos posteriores deberán revisar su compatibilidad cuando evolucionen las dimensiones físicas o la barrera de activación.
 
@@ -496,4 +496,35 @@ La eliminación de la barrera requiere un incremento independiente, adaptación 
 
 No se han aplicado migraciones a bases persistentes ni habilitado flags operativos.
 
-Pull Request, CI remoto, revisión humana, merge y QA final pendientes.
+### Cierre de integración — 2026-12-09
+
+- [Issue #315](https://github.com/gclp96/Zaping/issues/315): CLOSED AS COMPLETED.
+- [PR #316](https://github.com/gclp96/Zaping/pull/316): MERGED.
+- Target aprobado y completado: 8 SP.
+- Acceptance Criteria: 11/11 PASS.
+- Quality Gates: 9/9 PASS.
+- Commit de implementación: `19bd1956447b059279a847bb91be9202b887a471`.
+- Commit correctivo: `82a116e9c5a5a5c9e810b1007a91e3e6c8bd84e6`.
+- Merge commit: `5b53b113461f500ce55bcf37de9a403ceeaae92e`.
+- Main y QA sincronizados en el checkpoint de cierre, con divergencia 0/0.
+
+| Workflow | Run | Resultado |
+| --- | --- | --- |
+| Candidate push | [48353192898](https://github.com/gclp96/Zaping/actions/runs/48353192898) | 5/5 PASS |
+| Pull Request | [48353216331](https://github.com/gclp96/Zaping/actions/runs/48353216331) | 5/5 PASS |
+| Main | [48358712502](https://github.com/gclp96/Zaping/actions/runs/48358712502) | 5/5 PASS |
+| QA Integration | [48361571094](https://github.com/gclp96/Zaping/actions/runs/48361571094) | 5/5 PASS |
+
+Las cuatro ejecuciones finales posteriores a FIX-01 suman 20/20 checks aprobados. El historial de CI incluye ejecuciones fallidas anteriores a la corrección.
+
+### INV-V2-04-FIX-01 — Compatibilidad con S1
+
+El cliente Prisma generado desde el esquema actual incluía columnas de `InventoryPosition` ausentes en el esquema histórico S1. La intervención excepcional y autorizada de Codex se limitó a `app/api/test/qa-ab-01.run.cjs`. El correctivo usó proyecciones explícitas compatibles con S1 y reforzó la aserción del CHECK de PostgreSQL para exigir el SQLSTATE `23514` y el nombre de la restricción esperada en el diagnóstico. FIX-01 no introdujo cambios productivos ni migraciones adicionales.
+
+- Historical upgrade pre-S1: 9/9 PASS.
+- Pruebas de seguridad del runner: 10/10 PASS.
+- Replay histórico INV-V2-04: 6/6 PASS.
+
+### Alcance de la evidencia de cierre
+
+El cierre acredita la integración del código y la validación mediante CI y PostgreSQL desechable. No acredita despliegue productivo, migración de la base QA persistente ni validación del runtime sobre esa base. La cobertura de Healthcare no constituye una certificación exhaustiva de sus consumidores indirectos. La barrera SQL `InventoryPosition_location_activation_check` sigue vigente y el inventario multisucursal permanece sin activación operativa. Los incrementos posteriores deberán revisar la compatibilidad del runner histórico de las migraciones 64 y 65. [Evidencia de cierre del issue #315](https://github.com/gclp96/Zaping/issues/315#issuecomment-7560840689)
