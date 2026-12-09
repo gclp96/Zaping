@@ -435,3 +435,65 @@ API: GET/PATCH /users/:id/branch-access (ADMIN); GET /branch-access/me (usuario 
 ## INV-V2-03 — Selector de contexto multisucursal (#313)
 
 Candidato de implementación, no liberado. El selector de AppHeader consume GET /branch-access/me mediante un provider separado de la sesión JWT. La selección activa es una preferencia local aislada por Company/usuario, restaurada únicamente si el servidor confirma consulta; de otro modo se usa la primaria autorizada. No se elige una sucursal arbitraria, no se ofrece Todas las sucursales y ADMIN no recibe concesiones implícitas. El indicador distingue consulta/operación sin ampliar el rol. El contexto se revalida al iniciar, abrir el selector, recuperar foco y editar permisos propios; una solicitud fallida no conserva permisos visibles como vigentes. El cierre de sesión limpia la preferencia; los resultados tardíos se descartan al cambiar identidad/sesión. El contexto no se transmite a escritores ni filtra inventario, y el selector lo advierte. Sin migraciones, endpoints nuevos, activación de flags ni despliegue. CI y QA del SHA candidato pendientes. INV-V2-02 cerrado en #311 con CI de main del SHA compartido y excepción explícita por ejecución QA independiente NOT_RUN.
+
+## INV-V2-04 — Physical Position Foundation (#315)
+
+**Estado:** Implementation candidate / Local validation PASS.
+
+**Milestone:** M2 — Inventory Core.
+
+**Estrategia:** Expand / Migrate / Activate. Este incremento cubre exclusivamente Expand.
+
+### Contrato implementado
+
+- Incorporación de `warehouseId` y `storageLocationId` como dimensiones opcionales de `InventoryPosition`.
+- Branch derivada de Warehouse, sin duplicar `branchId`.
+- Integridad referencial compuesta por Company, Warehouse y StorageLocation.
+- Evolución de los índices únicos parciales AVAILABLE para distinguir almacén, ubicación, lote y caducidad.
+- Preservación de la identidad CUSTODY y sus restricciones existentes.
+- Prohibición de modificar directamente las dimensiones de ubicación de una posición existente.
+- Barrera SQL validada `InventoryPosition_location_activation_check`, que impide crear posiciones localizadas en los flujos operativos actuales.
+
+### Compatibilidad histórica
+
+La migración `20261208000100_add_inventory_position_foundation` es aditiva respecto a los datos existentes.
+
+No realiza backfill, distribución de existencias ni modificación de IDs, cantidades, revisiones, efectos o hashes históricos.
+
+Se conservan `PositionKey`, `positionIdentity`, `physicalRequestHash` V1, la autoridad de inventario existente y los contratos de los lectores y escritores productivos.
+
+### Evidencia de validación local — 2026-12-08
+
+- PostgreSQL 16: integridad referencial, unicidad, restricciones de ubicación y custodia, guarda de identidad y restauración de barrera mediante rollback: PASS.
+- Upgrade de 64 a 65 migraciones: PASS.
+- Fresh installation de 0 a 65 migraciones: PASS.
+- Equivalencia estructural Fresh / Upgrade: PASS.
+- Preservación de datos históricos mediante snapshots: PASS.
+- Replay histórico V1: 6/6 PASS.
+- Inventory: 310/310 PASS.
+- Healthcare: 1869/1869 PASS.
+- Sales: 124/124 PASS.
+- Purchases: 224/224 PASS.
+- ESLint, TypeScript y NestJS Build: PASS.
+
+Las ejecuciones unitarias acumuladas suman 2527 pruebas aprobadas; existen suites compartidas entre patrones de ejecución.
+
+### Automatización
+
+El runner `app/api/test/inventory-position-foundation.run.cjs` reproduce la instalación histórica, preparación de fixtures, actualización, pruebas de integridad, replay y equivalencia estructural sobre PostgreSQL 16 desechable con almacenamiento tmpfs.
+
+Ejecución automatizada local: PASS.
+
+Se incorpora el job Inventory V2 Foundation al workflow CI, independiente de las bases de datos utilizadas por otros jobs. La ejecución remota y la validación del SHA candidato permanecen pendientes.
+
+El runner está asociado al contrato histórico de las migraciones 64 y 65. Los incrementos posteriores deberán revisar su compatibilidad cuando evolucionen las dimensiones físicas o la barrera de activación.
+
+### Límites operativos
+
+Este incremento no habilita inventario multisucursal, consultas por almacén, asignación de existencias, transferencias ni escritores localizados.
+
+La eliminación de la barrera requiere un incremento independiente, adaptación de consumidores, autorización transaccional, reconciliación y aprobación explícita.
+
+No se han aplicado migraciones a bases persistentes ni habilitado flags operativos.
+
+Pull Request, CI remoto, revisión humana, merge y QA final pendientes.

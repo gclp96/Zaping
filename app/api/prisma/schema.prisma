@@ -154,23 +154,27 @@ model InventoryPosition {
   dispatchSources      HealthcareCaseDispatchItem[] @relation("DispatchSourcePosition")
   dispatchDestinations HealthcareCaseDispatchItem[] @relation("DispatchDestinationPosition")
 
-  id               String                        @id @default(uuid())
-  companyId        String
-  productId        String
-  inventoryBatchId String?
+  id                String                        @id @default(uuid())
+  companyId         String
+  productId         String
+  inventoryBatchId  String?
+  warehouseId       String?
+  storageLocationId String?
   // Only for unbatched physical stock; batches own their own expiration.
-  expirationDate   DateTime? @db.Date
-  state            InventoryPositionState
-  contextType      String?                       @db.VarChar(64)
-  contextId        String?                       @db.VarChar(128)
-  quantity         Int                           @default(0)
-  revision         Int                           @default(0)
-  createdAt        DateTime                      @default(now())
-  updatedAt        DateTime                      @updatedAt
-  company          Company                       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  product          Product                       @relation(fields: [productId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  batch            InventoryBatch?               @relation(fields: [inventoryBatchId, companyId, productId], references: [id, companyId, productId], onDelete: Restrict, onUpdate: Restrict)
-  lines            InventoryPhysicalEffectLine[]
+  expirationDate    DateTime?                     @db.Date
+  state             InventoryPositionState
+  contextType       String?                       @db.VarChar(64)
+  contextId         String?                       @db.VarChar(128)
+  quantity          Int                           @default(0)
+  revision          Int                           @default(0)
+  createdAt         DateTime                      @default(now())
+  updatedAt         DateTime                      @updatedAt
+  warehouse         Warehouse?                    @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  storageLocation   StorageLocation?              @relation(fields: [storageLocationId, companyId, warehouseId], references: [id, companyId, warehouseId], onDelete: Restrict, onUpdate: Restrict)
+  company           Company                       @relation(fields: [companyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  product           Product                       @relation(fields: [productId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  batch             InventoryBatch?               @relation(fields: [inventoryBatchId, companyId, productId], references: [id, companyId, productId], onDelete: Restrict, onUpdate: Restrict)
+  lines             InventoryPhysicalEffectLine[]
   // Four partial UNIQUE indexes and CHECKs are maintained in migration SQL.
 
   @@unique([id, companyId])
@@ -2246,25 +2250,28 @@ model Warehouse {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  branch    Branch            @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
-  locations StorageLocation[]
+  branch             Branch              @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  locations          StorageLocation[]
+  inventoryPositions InventoryPosition[]
 
   @@unique([id, companyId])
   @@unique([companyId, branchId, code])
 }
 
 model StorageLocation {
-  id          String   @id @default(uuid())
-  companyId   String
-  warehouseId String
-  code        String
-  name        String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                 String              @id @default(uuid())
+  companyId          String
+  warehouseId        String
+  code               String
+  name               String
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  inventoryPositions InventoryPosition[]
 
   warehouse Warehouse @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([id, companyId])
+  @@unique([id, companyId, warehouseId])
   @@unique([companyId, warehouseId, code])
 }
 
