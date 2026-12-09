@@ -101,6 +101,43 @@ jobs:
       - name: Verify nine pre-S1 upgrade checks on disposable PostgreSQL
         run: node test/qa-ab-01.run.cjs --upgrade-only
 
+  inventory-v2-foundation:
+    name: Inventory V2 Foundation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      NODE_ENV: test
+
+    defaults:
+      run:
+        working-directory: app/api
+
+    steps:
+      - name: Checkout baseline history and candidate
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/api/package-lock.json
+
+      - name: Install API dependencies
+        run: npm ci
+
+      - name: Check foundation runner syntax
+        run: node --check test/inventory-position-foundation.run.cjs
+
+      - name: Pull PostgreSQL 16
+        run: docker pull postgres:16
+
+      - name: Verify Inventory V2 physical position foundation
+        run: node test/inventory-position-foundation.run.cjs
+
   api:
     name: API
     runs-on: ubuntu-latest
