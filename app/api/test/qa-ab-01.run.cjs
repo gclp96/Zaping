@@ -329,7 +329,7 @@ async function main() {
     transpileOnly: true,
     project: path.join(api, 'tsconfig.json'),
   });
-  const { PrismaClient } = require(
+  const { Prisma, PrismaClient } = require(
     path.join(api, 'node_modules/@prisma/client'),
   );
   db = new PrismaClient({ datasources: { db: { url } } });
@@ -835,6 +835,10 @@ async function main() {
     async () => {
       const rows = await db.inventoryPosition.findMany({
         where: { companyId },
+        select: {
+          id: true,
+          expirationDate: true,
+        },
       });
       assert.ok(rows.every((p) => p.expirationDate === null));
       assert.equal(
@@ -904,6 +908,7 @@ async function main() {
               contextType: source.contextType,
               contextId: source.contextId,
             },
+            select: { id: true },
           }),
           (e) => e.code === 'P2002',
         );
@@ -923,9 +928,9 @@ async function main() {
             contextId: state === 'CUSTODY' ? 'historical-case' : null,
             expirationDate: new Date(day + 'T00:00:00Z'),
           };
-          await db.inventoryPosition.create({ data });
+          await db.inventoryPosition.create({ data, select: { id: true } });
           await assert.rejects(
-            db.inventoryPosition.create({ data }),
+            db.inventoryPosition.create({ data, select: { id: true } }),
             (e) => e.code === 'P2002',
           );
         }
@@ -937,6 +942,9 @@ async function main() {
       const beforeCount = await db.inventoryPosition.count({
         where: { companyId },
       });
+      // Prisma 6.19.3's native engine reports this CHECK as an unknown request
+      // error with the PostgreSQL code and diagnostic in its debug payload.
+      const expectedDiagnostic = String.raw`PostgresError { code: "23514", message: "new row for relation \"InventoryPosition\" violates check constraint \"InventoryPosition_expiry_single_source_check\""`;
       await assert.rejects(
         db.inventoryPosition.create({
           data: {
@@ -948,7 +956,11 @@ async function main() {
             contextId: 'bad',
             expirationDate: new Date('2035-08-15'),
           },
+          select: { id: true },
         }),
+        (error) =>
+          error instanceof Prisma.PrismaClientUnknownRequestError &&
+          error.message.includes(expectedDiagnostic),
       );
       assert.equal(
         await db.inventoryPosition.count({ where: { companyId } }),
