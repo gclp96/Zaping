@@ -76,8 +76,21 @@ export type PositionKey = {
   // Calendar day, never an instant. Omission/null retains the legacy identity.
   expirationDate?: string | null;
 } & (
-  | { state: 'AVAILABLE'; contextType: null; contextId: null }
-  | { state: 'CUSTODY'; contextType: string; contextId: string }
+  | ({
+      state: 'AVAILABLE';
+      contextType: null;
+      contextId: null;
+    } & (
+      | { warehouseId?: null; storageLocationId?: null }
+      | { warehouseId: string; storageLocationId?: string | null }
+    ))
+  | {
+      state: 'CUSTODY';
+      contextType: string;
+      contextId: string;
+      warehouseId?: null;
+      storageLocationId?: null;
+    }
 );
 export type PhysicalOrigin = { type: string; id: string; operation: string };
 export type PhysicalCommand = {
@@ -116,7 +129,7 @@ export type PhysicalResult = {
 };
 
 export function positionIdentity(key: PositionKey): string {
-  const identity = [
+  const identity: (string | null | [string, string, string | null])[] = [
     key.productId,
     key.inventoryBatchId,
     key.state,
@@ -125,6 +138,13 @@ export function positionIdentity(key: PositionKey): string {
   ];
   const day = normalizePositionExpirationDate(key.expirationDate);
   if (day !== null) identity.push(day);
+  const location = normalizePositionLocation(key);
+  if (location)
+    identity.push([
+      'LOCATION',
+      location.warehouseId,
+      location.storageLocationId,
+    ]);
   return JSON.stringify(identity);
 }
 
@@ -147,6 +167,25 @@ function uuid(value: string): string {
   requirePhysical(typeof value === 'string' && isUUID(value));
   return value;
 }
+export function isLegacyPosition(position: {
+  warehouseId?: string | null;
+  storageLocationId?: string | null;
+}): boolean {
+  return position.warehouseId == null && position.storageLocationId == null;
+}
+
+function normalizePositionLocation(key: PositionKey) {
+  if (isLegacyPosition(key)) return null;
+  requirePhysical(key.state === 'AVAILABLE' && key.warehouseId != null);
+  return {
+    warehouseId: uuid(key.warehouseId).toLowerCase(),
+    storageLocationId:
+      key.storageLocationId == null
+        ? null
+        : uuid(key.storageLocationId).toLowerCase(),
+  };
+}
+
 function text(value: string, max: number): string {
   requirePhysical(
     typeof value === 'string' &&
@@ -163,18 +202,20 @@ export function normalizePositionKey(key: PositionKey): PositionKey {
     key.inventoryBatchId === null ? null : uuid(key.inventoryBatchId);
   const expirationDate = normalizePositionExpirationDate(key.expirationDate);
   requirePhysical(inventoryBatchId === null || expirationDate === null);
+  const location = normalizePositionLocation(key);
   // Do not append a null field: historical request serialization must not change.
   const expiry = expirationDate === null ? {} : { expirationDate };
   if (key.state === 'AVAILABLE') {
     requirePhysical(key.contextType === null && key.contextId === null);
-    return {
+    const available = {
       productId,
       inventoryBatchId,
       state: 'AVAILABLE',
       contextType: null,
       contextId: null,
       ...expiry,
-    };
+    } satisfies PositionKey;
+    return location ? { ...available, ...location } : available;
   }
   requirePhysical(key.state === 'CUSTODY');
   const contextType = text(key.contextType, 64);
@@ -309,12 +350,23 @@ export function normalizePhysicalRequest(
   }
   return { ...command, operation };
 }
+export function physicalTargets(operation: PhysicalOperation): PositionKey[] {
+  if (operation.kind === 'CREDIT')
+    return operation.credits.map((v) => v.target);
+  if (operation.kind === 'TRANSFER')
+    return operation.transfers.map((v) => v.target);
+  return [];
+}
+
 export function physicalRequestHash(request: PhysicalRequest): string {
   const normalized = normalizePhysicalRequest(request);
+  const version = physicalTargets(normalized.operation).every(isLegacyPosition)
+    ? 1
+    : 2;
   return createHash('sha256')
     .update(
       JSON.stringify({
-        version: 1,
+        version,
         companyId: normalized.companyId,
         origin: normalized.origin,
         operation: normalized.operation,

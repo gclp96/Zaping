@@ -1,6 +1,6 @@
 Project Board — Zaping
 
-## Snapshot — Advanced Inventory V2 (2026-12-09)
+## Snapshot — Advanced Inventory V2 (2026-12-10)
 
 **M1 COMPLETE / M2 IN PROGRESS.**
 
@@ -32,11 +32,13 @@ Las cifras de CI corresponden a las cuatro ejecuciones finales posteriores a FIX
 
 Fundamentos de persistencia de posiciones físicas por almacén y ubicación interna, integridad multiempresa, unicidad, preservación histórica y barrera de activación con denegación por defecto. La entrega cubre exclusivamente la fase Expand de la estrategia Expand / Migrate / Activate.
 
-### Siguiente actividad
+### Actividad en curso
 
-**INV-V2-05 — REFINEMENT / NOT READY FOR IMPLEMENTATION.**
+**INV-V2-05 — Location-Aware Contracts · IN PROGRESS · 5 SP aprobados.**
 
-Quedan pendientes el contrato técnico, las dependencias, el alcance, los criterios de aceptación, la matriz de pruebas, la estimación y la autorización de implementación.
+Implementación local autorizada en `feat/inventory-v2` sobre `68be05b6196f2c277dd6cba4dd6f1ad3b99c60a3`. La revisión humana y la regresión de CI corresponden a la siguiente etapa. [Contrato técnico](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-05--location-aware-contracts)
+
+Validación local del candidato: 248 pruebas focalizadas, 11 pruebas de guardas del runner y 9 comprobaciones históricas S1 en PostgreSQL 16 desechable. Lint focalizado, typecheck y build del backend aprobados.
 
 ### Restricciones
 

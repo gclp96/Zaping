@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { Prisma, DocumentStatus } from '@prisma/client';
-import { requirePhysical } from './physical-inventory.contract';
+import {
+  isLegacyPosition,
+  requirePhysical,
+} from './physical-inventory.contract';
 
 export const legacySaleInclude = {
   items: { include: { product: { select: { companyId: true } } } },
@@ -69,6 +72,7 @@ export function assertSalesPhysicalEvidence(
         p.companyId === companyId &&
         p.state === 'AVAILABLE' &&
         p.inventoryBatchId === null &&
+        isLegacyPosition(p) &&
         p.contextType === null &&
         p.contextId === null &&
         !positions.has(p.id) &&

@@ -13,6 +13,7 @@ import {
   isPhysicalUniqueViolation,
   requirePhysical,
   normalizePositionKey,
+  isLegacyPosition,
 } from './physical-inventory.contract';
 
 @Injectable()
@@ -131,6 +132,7 @@ export class PhysicalInventoryRepository {
     companyId: string,
     key: PositionKey,
   ) {
+    requirePhysical(isLegacyPosition(key));
     try {
       return await tx.inventoryPosition.create({
         data: { companyId, ...positionData(key) },
@@ -175,10 +177,13 @@ export class PhysicalInventoryRepository {
     position: InventoryPosition,
     delta: number,
   ): Promise<Prisma.BatchPayload> {
+    requirePhysical(isLegacyPosition(position), 'PHYSICAL_SOURCE_NOT_ELIGIBLE');
     return tx.inventoryPosition.updateMany({
       where: {
         id: position.id,
         companyId: position.companyId,
+        warehouseId: null,
+        storageLocationId: null,
         revision: position.revision,
         quantity: { gte: delta < 0 ? -delta : 0 },
       },
@@ -244,6 +249,8 @@ function positionData(key: PositionKey) {
   const normalized = normalizePositionKey(key);
   return {
     ...normalized,
+    warehouseId: normalized.warehouseId ?? null,
+    storageLocationId: normalized.storageLocationId ?? null,
     expirationDate: normalized.expirationDate
       ? new Date(`${normalized.expirationDate}T00:00:00.000Z`)
       : null,

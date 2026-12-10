@@ -17,7 +17,9 @@ import {
   MAX_PHYSICAL_QUANTITY,
   normalizePhysicalRequest,
   physicalRequestHash,
+  physicalTargets,
   positionIdentity,
+  isLegacyPosition,
   requirePhysical,
   physicalPersistenceError,
 } from './physical-inventory.contract';
@@ -57,6 +59,8 @@ function positionKey(position: InventoryPosition): PositionKey {
     state: position.state,
     contextType: position.contextType,
     contextId: position.contextId,
+    warehouseId: position.warehouseId,
+    storageLocationId: position.storageLocationId,
     ...(position.expirationDate
       ? { expirationDate: position.expirationDate.toISOString().slice(0, 10) }
       : {}),
@@ -189,6 +193,9 @@ export class PhysicalInventoryService {
   ): Promise<PhysicalResult | null> {
     try {
       const request = normalizePhysicalRequest(input);
+      requirePhysical(
+        physicalTargets(request.operation).every(isLegacyPosition),
+      );
       const effect = await this.repository.findEffect(tx, request);
       if (!effect) return null;
       requirePhysical(
@@ -207,6 +214,9 @@ export class PhysicalInventoryService {
     correction?: CorrectionContext,
     receipt?: PurchaseReceiptCreditContext,
   ): Promise<PhysicalResult> {
+    const op = request.operation;
+    const targets = physicalTargets(op);
+    requirePhysical(targets.every(isLegacyPosition));
     const classify = () =>
       correction
         ? this.repository
@@ -217,19 +227,12 @@ export class PhysicalInventoryService {
         : this.classifyCommittedEffect(tx, request);
     const early = await classify();
     if (early) return early;
-    const op = request.operation;
     const debits =
       op.kind === 'CREDIT' || op.kind === 'COUNT_CORRECTION'
         ? []
         : op.kind === 'TRANSFER'
           ? op.transfers
           : op.debits;
-    const targets =
-      op.kind === 'DEFINITIVE_OUT' || op.kind === 'COUNT_CORRECTION'
-        ? []
-        : op.kind === 'CREDIT'
-          ? op.credits.map((v) => v.target)
-          : op.transfers.map((v) => v.target);
     const sourceIds =
       op.kind === 'COUNT_CORRECTION'
         ? [op.sourceId]
@@ -277,6 +280,10 @@ export class PhysicalInventoryService {
       request.companyId,
       sourceIds,
       targets,
+    );
+    requirePhysical(
+      positions.every(isLegacyPosition),
+      'PHYSICAL_SOURCE_NOT_ELIGIBLE',
     );
     if (correction)
       await assertCorrectionSources(tx, correction, request, positions);

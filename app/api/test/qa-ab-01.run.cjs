@@ -17,6 +17,7 @@ const password = crypto.randomBytes(24).toString('hex');
 const adminPassword = crypto.randomBytes(24).toString('hex');
 const token = crypto.randomBytes(24).toString('hex');
 const baseline = '226f5af0dad9d27e0a19d080ff7b2b27c952122a';
+const inventoryV2Baseline = '68be05b6196f2c277dd6cba4dd6f1ad3b99c60a3';
 let stage;
 const secrets = [password, adminPassword, token];
 const redact = (s) =>
@@ -163,6 +164,8 @@ function assertRepositoryTarget({
     assert.equal(head, githubSha, 'HEAD differs from the GitHub workflow SHA');
   } else {
     const receiptLinksBranch = branch === 'codex/zfiles-int-02a-receipt-links';
+    const inventoryV2Branch =
+      branch === 'feat/inventory-v2' && expectedHead === inventoryV2Baseline;
     if (receiptLinksBranch) {
       assert.match(
         expectedHead ?? '',
@@ -172,6 +175,7 @@ function assertRepositoryTarget({
     }
     assert.ok(
       receiptLinksBranch ||
+        inventoryV2Branch ||
         branch === 'codex/insap-auto-01b-foundation-receipts',
       'Unexpected local QA branch',
     );

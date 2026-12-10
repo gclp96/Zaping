@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PhysicalInventoryRepository } from './physical-inventory.repository';
 import {
   MAX_PHYSICAL_QUANTITY,
+  isLegacyPosition,
   requirePhysical,
 } from './physical-inventory.contract';
 import { requireTransaction } from './inventory-compatibility-projection.service';
@@ -77,6 +78,8 @@ export class SalesPhysicalSourceResolver {
         inventoryBatchId: null,
         // A+B: preserve historical NULL-only sales beside new receipt pools.
         expirationDate: null,
+        warehouseId: null,
+        storageLocationId: null,
       },
     });
     // Candidate C has no eligible batches. No batch is selected even for a shortfall.
@@ -100,6 +103,7 @@ export class SalesPhysicalSourceResolver {
             pool.state === 'AVAILABLE' &&
             pool.inventoryBatchId === null &&
             pool.expirationDate === null &&
+            isLegacyPosition(pool) &&
             pool.contextType === null &&
             pool.contextId === null,
           'SALE_PHYSICAL_SOURCE_INVALID',
@@ -114,6 +118,8 @@ export class SalesPhysicalSourceResolver {
                   productId: item.productId,
                   state: 'AVAILABLE',
                   inventoryBatchId: { not: null },
+                  warehouseId: null,
+                  storageLocationId: null,
                   batch: {
                     isActive: true,
                     OR: [
