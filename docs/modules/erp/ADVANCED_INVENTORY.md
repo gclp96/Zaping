@@ -531,9 +531,30 @@ El cierre acredita la integración del código y la validación mediante CI y Po
 
 ## INV-V2-05 — Location-Aware Contracts
 
-**Estado:** IN PROGRESS · **Milestone:** M2 · **Estimación aprobada:** 5 SP.
+**Estado:** DONE / MERGED · **Milestone:** M2 · **Entrega:** 5 SP · **Cierre:** 2026-12-10.
+
+Implementación `b2254c5`, integrada mediante el PR #318 en `46df362d997b43756b34d45cddbb1f9fd752953b`. Diff de implementación de 15 archivos, +479/−28. `main`, `qa/integration` y `feat/inventory-v2` quedaron sincronizadas en el SHA de merge, con divergencia 0/0. [PR #318](https://github.com/gclp96/Zaping/pull/318)
+
+### Contrato implementado
 
 - `AVAILABLE` admite una clave legada, un almacén o un almacén con ubicación. Ambos IDs se validan como UUID y la ubicación requiere almacén. `CUSTODY` conserva ambas dimensiones nulas.
 - La clave localizada incorpora la tupla `["LOCATION", warehouseId, storageLocationId]`. Las claves legadas conservan su identidad y serialización, incluida la omisión de los campos de ubicación nulos. El hash es V2 cuando la intención normalizada contiene un destino localizado. Débitos y conteos por ID conservan el hash V1 sin consultar posiciones vigentes.
 - Los escritores actuales rechazan destinos localizados antes del replay operativo y fuentes localizadas al verificar las posiciones bloqueadas. El repositorio acota coincidencias V1 con ambos campos nulos y protege las escrituras directas. Ventas limita sus fuentes y evidencia a V1. Corrección verifica el origen disponible original antes de compensar y Apertura valida sus posiciones contra el manifiesto V1. Sus hashes propios se conservan.
+
+### Revisión y validación
+
+- **AC-01 a AC-09:** 9/9 LOCAL PASS. Revisión independiente **APPROVED**, registrada en el PR. **CR-01 RESOLVED** con el rechazo en la invocación directa de `classifyCommittedEffect()` antes de consultar el efecto. **CR-02 RESOLVED** con la canonicalización a minúsculas de los UUID de ubicación después de validarlos, preservando V1. [Registro de revisión](https://github.com/gclp96/Zaping/pull/318)
+- **Pruebas locales:** 248/248 pruebas focalizadas iniciales, 9/9 del upgrade S1 en PostgreSQL desechable y 11/11 de las guardas del runner. Después de las correcciones, 45/45 en la suite focalizada, incluidos los 4/4 hashes dorados V1. Las ejecuciones se solapan. El runner local S1 se ejecutó antes de las correcciones. Lint focalizado, typecheck y `git diff --check` aprobados. Build del backend aprobado antes de las correcciones.
+
+| Etapa | Ejecución de CI | Resultado |
+| --- | --- | --- |
+| Candidato `b2254c5` | [48616353770](https://github.com/gclp96/Zaping/actions/runs/48616353770) | 5/5 PASS |
+| PR #318 | [48617168876](https://github.com/gclp96/Zaping/actions/runs/48617168876) | 5/5 PASS |
+| `main` en el SHA de merge | [48621069654](https://github.com/gclp96/Zaping/actions/runs/48621069654) | 5/5 PASS |
+| `qa/integration` en el SHA de merge | [48621500324](https://github.com/gclp96/Zaping/actions/runs/48621500324) | 5/5 PASS |
+| `feat/inventory-v2` en el SHA de merge | [48621584729](https://github.com/gclp96/Zaping/actions/runs/48621584729) | 5/5 PASS |
+
+### Restricciones operativas
+
+- El cierre corresponde a la integración del contrato. Las operaciones localizadas siguen bloqueadas. El esquema, las migraciones, los datos persistentes y los flags permanecieron intactos. El cierre se realizó sin backfill, redistribución de stock ni despliegue productivo. El dispatcher automatizado sigue deshabilitado.
 - La activación requiere autorización independiente, reglas de acceso por empresa y sucursal, adecuación de escritores y lectores por ubicación, y un plan aprobado para el stock legado. La barrera `InventoryPosition_location_activation_check` sigue vigente.

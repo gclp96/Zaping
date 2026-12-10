@@ -4,7 +4,7 @@ Project Board — Zaping
 
 **M1 COMPLETE / M2 IN PROGRESS.**
 
-Main y QA sincronizados en `5b53b113461f500ce55bcf37de9a403ceeaae92e`, con divergencia 0/0 al cierre.
+`main`, `qa/integration` y `feat/inventory-v2` sincronizadas en `46df362d997b43756b34d45cddbb1f9fd752953b`, con divergencia 0/0 al cierre de INV-V2-05.
 
 | Milestone | Work item | Issue | PR | Estado |
 | --- | --- | --- | --- | --- |
@@ -12,6 +12,8 @@ Main y QA sincronizados en `5b53b113461f500ce55bcf37de9a403ceeaae92e`, con diver
 | M1 | INV-V2-02 — User Branch Access | #311 | #312 | DONE |
 | M1 | INV-V2-03 — Branch Context Selector | #313 | #314 | DONE |
 | M2 | INV-V2-04 — Physical Position Foundation | [#315](https://github.com/gclp96/Zaping/issues/315) | [#316](https://github.com/gclp96/Zaping/pull/316) | DONE |
+| M2 | INV-V2-05 — Location-Aware Contracts | — | [#318](https://github.com/gclp96/Zaping/pull/318) | DONE |
+| M2 | INV-V2-06 | — | — | REFINEMENT / NOT READY FOR IMPLEMENTATION |
 
 ### Delivery record — INV-V2-04
 
@@ -26,19 +28,15 @@ Main y QA sincronizados en `5b53b113461f500ce55bcf37de9a403ceeaae92e`, con diver
 | Historical upgrade pre-S1 | 9/9 PASS |
 | Replay histórico | 6/6 PASS |
 
-Las cifras de CI corresponden a las cuatro ejecuciones finales posteriores a FIX-01. [Documentación canónica de INV-V2-04](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-04--physical-position-foundation-315)
+Las cifras de CI corresponden a las cuatro ejecuciones finales posteriores a FIX-01. Al cierre de INV-V2-04, `main` y `qa/integration` estaban sincronizadas en `5b53b113461f500ce55bcf37de9a403ceeaae92e`, con divergencia 0/0. [Documentación canónica de INV-V2-04](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-04--physical-position-foundation-315)
 
 ### Alcance entregado
 
 Fundamentos de persistencia de posiciones físicas por almacén y ubicación interna, integridad multiempresa, unicidad, preservación histórica y barrera de activación con denegación por defecto. La entrega cubre exclusivamente la fase Expand de la estrategia Expand / Migrate / Activate.
 
-### Actividad en curso
+### Delivery record — INV-V2-05
 
-**INV-V2-05 — Location-Aware Contracts · IN PROGRESS · 5 SP aprobados.**
-
-Implementación local autorizada en `feat/inventory-v2` sobre `68be05b6196f2c277dd6cba4dd6f1ad3b99c60a3`. La revisión humana y la regresión de CI corresponden a la siguiente etapa. [Contrato técnico](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-05--location-aware-contracts)
-
-Validación local del candidato: 248 pruebas focalizadas, 11 pruebas de guardas del runner y 9 comprobaciones históricas S1 en PostgreSQL 16 desechable. Lint focalizado, typecheck y build del backend aprobados.
+**5 SP completados · 2026-12-10.** Implementación `b2254c5`. AC-01 a AC-09 con 9/9 LOCAL PASS, revisión independiente APPROVED y CR-01/CR-02 RESOLVED. CI previa al merge 10/10 PASS. CI posterior al merge 5/5 PASS en cada una de las tres ramas sincronizadas. [Contrato y evidencia de cierre](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-05--location-aware-contracts)
 
 ### Restricciones
 
