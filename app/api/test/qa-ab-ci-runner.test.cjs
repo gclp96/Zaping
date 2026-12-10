@@ -49,6 +49,22 @@ test('receipt links QA requires its dedicated branch and explicit exact SHA', ()
     }),
   );
 });
+test('Inventory V2 local QA requires its approved branch and baseline', () => {
+  const head = '68be05b6196f2c277dd6cba4dd6f1ad3b99c60a3';
+  const inventory = { branch: 'feat/inventory-v2', head, expectedHead: head };
+  assert.equal(assertRepositoryTarget(inventory), head);
+  assert.throws(() => assertRepositoryTarget({ ...inventory, branch: 'main' }));
+  assert.throws(() =>
+    assertRepositoryTarget({ ...inventory, expectedHead: undefined }),
+  );
+  assert.throws(() =>
+    assertRepositoryTarget({
+      ...inventory,
+      head: candidate,
+      expectedHead: candidate,
+    }),
+  );
+});
 test('detached GitHub pull-request merge SHA is accepted exactly', () =>
   assert.equal(assertRepositoryTarget(actions), candidate));
 test('GitHub push checkout is accepted without a local branch dependency', () =>

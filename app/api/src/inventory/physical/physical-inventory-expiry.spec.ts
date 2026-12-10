@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
+import { createHash } from 'node:crypto';
 import {
   normalizePhysicalRequest,
+  normalizePositionKey,
   physicalRequestHash,
   positionIdentity,
   PhysicalRequest,
@@ -22,6 +24,9 @@ const target: PositionKey = {
   contextId: null,
 };
 const sourceId = '44444444-4444-4444-8444-444444444444';
+const warehouseId = '55555555-5555-4555-8555-555555555555';
+const storageLocationId = '66666666-6666-4666-8666-666666666666';
+const located = { ...target, warehouseId };
 const legacy: PhysicalRequest[] = [
   {
     ...command,
@@ -90,18 +95,22 @@ describe('ADR-015 S2 calendar identity and historical hashes', () => {
   });
 
   it('omission and explicit null retain the exact old key, hash and serialization', () => {
+    const explicitNulls = {
+      ...target,
+      expirationDate: null,
+      warehouseId: null,
+      storageLocationId: null,
+    };
     expect(positionIdentity(target)).toBe(
       JSON.stringify([target.productId, null, 'AVAILABLE', null, null]),
     );
-    expect(positionIdentity({ ...target, expirationDate: null })).toBe(
-      positionIdentity(target),
+    expect(positionIdentity(explicitNulls)).toBe(positionIdentity(target));
+    expect(normalizePhysicalRequest(credit([explicitNulls]))).toEqual(
+      normalizePhysicalRequest(credit([target])),
     );
-    expect(
-      normalizePhysicalRequest(credit([{ ...target, expirationDate: null }])),
-    ).toEqual(normalizePhysicalRequest(credit([target])));
-    expect(
-      physicalRequestHash(credit([{ ...target, expirationDate: null }])),
-    ).toBe(physicalRequestHash(credit([target])));
+    expect(physicalRequestHash(credit([explicitNulls]))).toBe(
+      physicalRequestHash(credit([target])),
+    );
     const transfer = legacy[1];
     if (transfer.operation.kind !== 'TRANSFER') throw new Error('fixture');
     expect(
@@ -111,7 +120,12 @@ describe('ADR-015 S2 calendar identity and historical hashes', () => {
           ...transfer.operation,
           transfers: transfer.operation.transfers.map((item) => ({
             ...item,
-            target: { ...item.target, expirationDate: null },
+            target: {
+              ...item.target,
+              expirationDate: null,
+              warehouseId: null,
+              storageLocationId: null,
+            },
           })),
         },
       }),
@@ -206,6 +220,8 @@ describe('ADR-015 S2 calendar identity and historical hashes', () => {
       const key = { ...target, expirationDate };
       const expected = {
         ...target,
+        warehouseId: null,
+        storageLocationId: null,
         expirationDate: expirationDate
           ? new Date(`${expirationDate}T00:00:00.000Z`)
           : null,
@@ -224,6 +240,149 @@ describe('ADR-015 S2 calendar identity and historical hashes', () => {
       });
     },
   );
+});
+
+describe('INV-V2-05 location identity and write boundary', () => {
+  it.each([
+    { inventoryBatchId: sourceId },
+    { inventoryBatchId: null, expirationDate: '2028-08-15' },
+  ])('canonicalizes distinct locations for %j', (dimensions) => {
+    const legacyKey = { ...target, ...dimensions };
+    const warehouse = { ...located, ...dimensions };
+    const bin = { ...warehouse, storageLocationId };
+    const otherBin = { ...warehouse, storageLocationId: sourceId };
+    const otherWarehouse = { ...warehouse, warehouseId: sourceId };
+    const keys = [legacyKey, warehouse, bin, otherBin, otherWarehouse];
+    expect(new Set(keys.map(positionIdentity)).size).toBe(keys.length);
+    expect(JSON.parse(positionIdentity(warehouse))).toContainEqual([
+      'LOCATION',
+      warehouseId,
+      null,
+    ]);
+    expect(normalizePositionKey(warehouse)).toEqual({
+      ...warehouse,
+      storageLocationId: null,
+    });
+    const request = credit([
+      ...keys,
+      { ...warehouse, storageLocationId: null },
+    ]);
+    const normalized = normalizePhysicalRequest(request);
+    if (normalized.operation.kind !== 'CREDIT') throw new Error('fixture');
+    expect(normalized.operation.credits).toContainEqual({
+      target: normalizePositionKey(warehouse),
+      quantity: 2,
+    });
+    expect(normalized.operation.credits).toHaveLength(keys.length);
+    const expected = createHash('sha256')
+      .update(
+        JSON.stringify({
+          version: 2,
+          companyId: command.companyId,
+          origin: command.origin,
+          operation: normalized.operation,
+          reason: null,
+        }),
+      )
+      .digest('hex');
+    expect(physicalRequestHash(request)).toBe(expected);
+    expect(physicalRequestHash(credit([warehouse, ...keys.reverse()]))).toBe(
+      expected,
+    );
+    expect(physicalRequestHash(credit([bin]))).not.toBe(
+      physicalRequestHash(credit([otherBin])),
+    );
+  });
+
+  it('canonicalizes location UUID case for V2 identity and hash', () => {
+    const lower = {
+      ...target,
+      warehouseId: 'abcdefab-5555-4555-8555-abcdefabcdef',
+      storageLocationId: 'fedcbafe-6666-4666-8666-fedcbafedcba',
+    };
+    const upper = {
+      ...lower,
+      warehouseId: lower.warehouseId.toUpperCase(),
+      storageLocationId: lower.storageLocationId.toUpperCase(),
+    };
+    expect(normalizePositionKey(upper)).toEqual(lower);
+    expect(positionIdentity(upper)).toBe(positionIdentity(lower));
+    expect(physicalRequestHash(credit([upper]))).toBe(
+      physicalRequestHash(credit([lower])),
+    );
+  });
+
+  it.each([
+    { storageLocationId },
+    { warehouseId: 'invalid' },
+    { warehouseId, storageLocationId: 'invalid' },
+    { warehouseId, state: 'CUSTODY', contextType: 'CASE', contextId: 'case' },
+  ])('rejects invalid location geometry %j', (dimensions) => {
+    const key = { ...target, ...dimensions } as PositionKey;
+    expect(() => normalizePositionKey(key)).toThrow('INVALID_PHYSICAL_REQUEST');
+    expect(() => positionIdentity(key)).toThrow('INVALID_PHYSICAL_REQUEST');
+  });
+
+  it('uses exact location predicates and rejects direct localized writes', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const create = jest.fn();
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const tx = {
+      inventoryPosition: { findMany, create, updateMany },
+    } as unknown as Prisma.TransactionClient;
+    const repository = new PhysicalInventoryRepository();
+    const bin = { ...located, storageLocationId };
+    await repository.lockPositions(tx, command.companyId, [], [located, bin]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        companyId: command.companyId,
+        OR: [
+          { id: { in: [] } },
+          { ...located, storageLocationId: null, expirationDate: null },
+          { ...bin, expirationDate: null },
+        ],
+      },
+      select: { id: true },
+    });
+    await expect(
+      repository.createPosition(tx, command.companyId, bin),
+    ).rejects.toMatchObject({ code: 'INVALID_PHYSICAL_REQUEST' });
+    expect(() =>
+      repository.mutatePosition(
+        tx,
+        { ...bin } as Parameters<
+          PhysicalInventoryRepository['mutatePosition']
+        >[1],
+        1,
+      ),
+    ).toThrow('PHYSICAL_SOURCE_NOT_ELIGIBLE');
+    expect(create).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
+    const legacyPosition = {
+      id: sourceId,
+      companyId: command.companyId,
+      ...target,
+      warehouseId: null,
+      storageLocationId: null,
+      expirationDate: null,
+      quantity: 3,
+      revision: 2,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    await repository.mutatePosition(tx, legacyPosition, -1);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: {
+        id: sourceId,
+        companyId: command.companyId,
+        warehouseId: null,
+        storageLocationId: null,
+        revision: 2,
+        quantity: { gte: 1 },
+      },
+      data: { quantity: { increment: -1 }, revision: { increment: 1 } },
+    });
+  });
 });
 
 describe('ADR-015 S2 motor safety gate', () => {
@@ -398,6 +557,47 @@ describe('ADR-015 S2 motor safety gate', () => {
     expect(repository.claimEffect).not.toHaveBeenCalled();
     expect(repository.mutatePosition).not.toHaveBeenCalled();
   });
+
+  it('rejects a localized target before any replay lookup', async () => {
+    const { repository, tx, service } = arrange(null);
+    const apply = credit([located]);
+    repository.findEffect.mockResolvedValue({
+      requestHash: physicalRequestHash(apply),
+    });
+    await expect(service.apply(tx, apply)).rejects.toMatchObject({
+      code: 'INVALID_PHYSICAL_REQUEST',
+    });
+    expect(repository.findEffect).not.toHaveBeenCalled();
+    expect(repository.claimEffect).not.toHaveBeenCalled();
+  });
+
+  it('rejects a localized target on direct committed replay classification', async () => {
+    const { repository, tx, service } = arrange(null);
+    const request = credit([located]);
+    repository.findEffect.mockResolvedValue({
+      requestHash: physicalRequestHash(request),
+    });
+    await expect(
+      service.classifyCommittedEffect(tx, request),
+    ).rejects.toMatchObject({ code: 'INVALID_PHYSICAL_REQUEST' });
+    expect(repository.findEffect).not.toHaveBeenCalled();
+    expect(repository.findSources).not.toHaveBeenCalled();
+  });
+
+  it.each([legacy[2], legacy[3]])(
+    'rejects locked localized sources for debit and count',
+    async (request) => {
+      const { source, repository, tx, service } = arrange(null);
+      repository.lockPositions.mockResolvedValue([
+        { ...source, warehouseId, storageLocationId },
+      ]);
+      await expect(service.apply(tx, request)).rejects.toMatchObject({
+        code: 'PHYSICAL_SOURCE_NOT_ELIGIBLE',
+      });
+      expect(repository.claimEffect).not.toHaveBeenCalled();
+      expect(repository.mutatePosition).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects a transfer that would replace an unknown day with a known day', async () => {
     const { repository, tx, service } = arrange(null);

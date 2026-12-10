@@ -18,6 +18,10 @@ import {
 } from './inventory-opening-manifest';
 import { movementBalance } from './inventory-reconciliation.service';
 import { OpeningArtifact } from './inventory-opening-artifact';
+import {
+  assertOpeningProduct,
+  openingRequestHash,
+} from './inventory-opening-evidence';
 
 function manifest(): OpeningManifest {
   const companyId = randomUUID(),
@@ -88,6 +92,74 @@ function seal(m: OpeningManifest) {
   return m;
 }
 describe('01D-B manifest, reconciliation and dormant boundaries', () => {
+  it('rejects localized opening evidence that otherwise matches a V1 pool', async () => {
+    const m = manifest();
+    const [p] = m.products;
+    const [pool] = p.pools;
+    const effectId = randomUUID();
+    const positionId = randomUUID();
+    const line = {
+      companyId: m.companyId,
+      positionId,
+      sequence: 1,
+      delta: pool.quantity,
+      quantityBefore: 0,
+      quantityAfter: pool.quantity,
+      revisionBefore: 0,
+      revisionAfter: 1,
+    };
+    const position = {
+      id: positionId,
+      inventoryBatchId: pool.batchId,
+      state: pool.state,
+      contextType: pool.contextType,
+      contextId: pool.contextId,
+      warehouseId: null as string | null,
+      storageLocationId: null,
+      quantity: pool.quantity,
+      revision: 1,
+      lines: [line],
+    };
+    const tx = {
+      inventoryCutoverProduct: {
+        findUnique: jest.fn().mockResolvedValue({
+          companyId: m.companyId,
+          manifestProductFingerprint: p.manifestProductFingerprint,
+          status: 'APPLIED',
+          appliedAt: new Date(),
+          verifiedAt: null,
+          openingEffectId: effectId,
+        }),
+      },
+      product: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ ...p, stock: p.expectedOwned }),
+      },
+      inventoryBatch: { findMany: jest.fn().mockResolvedValue([]) },
+      inventoryPosition: { findMany: jest.fn().mockResolvedValue([position]) },
+      inventoryPhysicalEffect: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: effectId,
+            kind: 'OPENING',
+            originType: 'INVENTORY_OPENING',
+            originId: m.cutoverId,
+            originOperation: `OPEN_${p.productId}`,
+            requestHash: openingRequestHash(m, p),
+            lineCount: 1,
+            lines: [line],
+          },
+        ]),
+      },
+    } as unknown as Prisma.TransactionClient;
+    await expect(assertOpeningProduct(tx, m, p, true)).resolves.toBeUndefined();
+    position.warehouseId = randomUUID();
+    await expect(assertOpeningProduct(tx, m, p, true)).rejects.toMatchObject({
+      code: 'MISMATCH',
+    });
+  });
+
   it('strict canonical manifest and product hashes are deterministic', () => {
     const m = manifest();
     validateManifest(m);

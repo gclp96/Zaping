@@ -12,6 +12,7 @@ import {
   Transfer,
   requirePhysical,
   normalizePhysicalRequest,
+  isLegacyPosition,
 } from './physical-inventory.contract';
 import {
   INVENTORY_AUTHORITY_NAMESPACE,
@@ -275,7 +276,19 @@ export async function correctionTransferRequest(
         id: item.physicalEffectId,
         companyId: c.root.companyId,
       },
-      include: { lines: true },
+      include: {
+        lines: {
+          include: {
+            position: {
+              select: {
+                state: true,
+                warehouseId: true,
+                storageLocationId: true,
+              },
+            },
+          },
+        },
+      },
     });
     requirePhysical(
       original &&
@@ -302,6 +315,8 @@ export async function correctionTransferRequest(
       original.lines.some(
         (l) =>
           l.positionId === item.sourcePositionId &&
+          l.position.state === 'AVAILABLE' &&
+          isLegacyPosition(l.position) &&
           l.delta === -originalTotal &&
           l.revisionBefore === item.expectedPositionRevision,
       ),
@@ -356,6 +371,7 @@ export async function assertCorrectionSources(
         p.productId === item.productId &&
         p.inventoryBatchId === item.batchId &&
         p.state === 'CUSTODY' &&
+        isLegacyPosition(p) &&
         p.contextType === 'CASE_DISPATCH_ITEM' &&
         p.contextId === item.id &&
         p.quantity === item.quantity,

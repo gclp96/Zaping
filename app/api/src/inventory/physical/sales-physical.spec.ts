@@ -107,6 +107,8 @@ describe('Sales Candidate C resolver', () => {
           state: 'AVAILABLE',
           inventoryBatchId: null,
           expirationDate: null,
+          warehouseId: null,
+          storageLocationId: null,
         },
       });
     },
@@ -120,6 +122,20 @@ describe('Sales Candidate C resolver', () => {
       ]),
     ).rejects.toMatchObject({ code: 'SALE_PHYSICAL_SOURCE_INVALID' });
     expect(repository.lockPositions).toHaveBeenCalled();
+    expect(tx.inventoryPosition.aggregate).not.toHaveBeenCalled();
+  });
+  it('rejects a localized source in the locked pool', async () => {
+    const locked = {
+      ...pool,
+      warehouseId: randomUUID(),
+      storageLocationId: null,
+    };
+    jest.mocked(repository.lockPositions).mockResolvedValue([locked as never]);
+    await expect(
+      new SalesPhysicalSourceResolver(repository).resolve(tx, companyId, [
+        item(),
+      ]),
+    ).rejects.toMatchObject({ code: 'SALE_PHYSICAL_SOURCE_INVALID' });
     expect(tx.inventoryPosition.aggregate).not.toHaveBeenCalled();
   });
   it.each(['ASSET', 'SERIALIZED'] as const)('rejects %s', async (tracking) => {
@@ -182,6 +198,11 @@ describe('Sales Candidate C resolver', () => {
       ]),
     ).rejects.toMatchObject({ code: 'SALE_PHYSICAL_SOURCE_REQUIRED' });
     expect(repository.lockBatches).toHaveBeenCalledWith(tx, companyId, []);
+    const [[query]] = jest.mocked(tx.inventoryPosition.aggregate).mock.calls;
+    expect(query.where).toMatchObject({
+      warehouseId: null,
+      storageLocationId: null,
+    });
   });
   it.each([0, -1, 1.2])(
     'rejects quantity %i before locks',
@@ -320,6 +341,22 @@ describe('Sales physical replay and outer retry', () => {
     ])
       expect(spy).not.toHaveBeenCalled();
     expect(f.transaction).toHaveBeenCalledWith(expect.any(Function));
+  });
+  it('rejects localized evidence on the legacy sale replay path', async () => {
+    const f = setup();
+    const evidence = effect();
+    const [line] = evidence.lines;
+    f.tx.inventoryPhysicalEffect.findUnique.mockResolvedValue({
+      ...evidence,
+      lines: [
+        { ...line, position: { ...line.position, warehouseId: randomUUID() } },
+      ],
+    });
+    await expect(
+      f.service.approve(companyId, actorId, saleId),
+    ).rejects.toMatchObject({ code: 'SALE_PHYSICAL_EFFECT_MISMATCH' });
+    expect(f.resolver.resolve).not.toHaveBeenCalled();
+    expect(f.physical.definitiveOut).not.toHaveBeenCalled();
   });
   it('rejects certified membership even on the coherent Effect replay path', async () => {
     const f = setup();

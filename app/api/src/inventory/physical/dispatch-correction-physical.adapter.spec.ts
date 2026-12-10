@@ -82,6 +82,11 @@ function fixture() {
     revisionBefore: 0,
     revisionAfter: 1,
   };
+  const originalDebitPosition = {
+    state: 'AVAILABLE',
+    warehouseId: null as string | null,
+    storageLocationId: null,
+  };
   const original = {
     id: item.physicalEffectId,
     companyId: input.companyId,
@@ -96,6 +101,7 @@ function fixture() {
       line,
       {
         positionId: item.sourcePositionId,
+        position: originalDebitPosition,
         delta: -2,
         quantityBefore: 10,
         quantityAfter: 8,
@@ -206,6 +212,7 @@ function fixture() {
     item,
     position,
     original,
+    originalDebitPosition,
     claim,
     tx,
     repo,
@@ -353,6 +360,16 @@ describe('01C-A specific material contract', () => {
     await expect(
       f.service.transferDispatchCorrectionMaterial(f.db, f.input),
     ).rejects.toBeDefined();
+    expect(f.repo.claimDispatchCorrectionEffect).not.toHaveBeenCalled();
+  });
+
+  it('rejects compensation when the original AVAILABLE debit was localized', async () => {
+    const f = fixture();
+    f.originalDebitPosition.warehouseId = randomUUID();
+    await expect(
+      f.service.transferDispatchCorrectionMaterial(f.db, f.input),
+    ).rejects.toMatchObject({ code: 'PHYSICAL_EFFECT_MISMATCH' });
+    expect(f.repo.lockProducts).not.toHaveBeenCalled();
     expect(f.repo.claimDispatchCorrectionEffect).not.toHaveBeenCalled();
   });
 

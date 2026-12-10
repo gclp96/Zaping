@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { isLegacyPosition } from './physical-inventory.contract';
 import { cutoverAssert } from './inventory-cutover.contract';
 import {
   canonical,
@@ -168,6 +169,7 @@ export async function assertOpeningProduct(
       pos &&
         pos.inventoryBatchId === pool.batchId &&
         pos.state === pool.state &&
+        isLegacyPosition(pos) &&
         pos.contextType === pool.contextType &&
         pos.contextId === pool.contextId &&
         pos.quantity === pool.quantity &&

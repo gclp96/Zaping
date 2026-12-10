@@ -528,3 +528,12 @@ El cliente Prisma generado desde el esquema actual incluía columnas de `Invento
 ### Alcance de la evidencia de cierre
 
 El cierre acredita la integración del código y la validación mediante CI y PostgreSQL desechable. No acredita despliegue productivo, migración de la base QA persistente ni validación del runtime sobre esa base. La cobertura de Healthcare no constituye una certificación exhaustiva de sus consumidores indirectos. La barrera SQL `InventoryPosition_location_activation_check` sigue vigente y el inventario multisucursal permanece sin activación operativa. Los incrementos posteriores deberán revisar la compatibilidad del runner histórico de las migraciones 64 y 65. [Evidencia de cierre del issue #315](https://github.com/gclp96/Zaping/issues/315#issuecomment-7560840689)
+
+## INV-V2-05 — Location-Aware Contracts
+
+**Estado:** IN PROGRESS · **Milestone:** M2 · **Estimación aprobada:** 5 SP.
+
+- `AVAILABLE` admite una clave legada, un almacén o un almacén con ubicación. Ambos IDs se validan como UUID y la ubicación requiere almacén. `CUSTODY` conserva ambas dimensiones nulas.
+- La clave localizada incorpora la tupla `["LOCATION", warehouseId, storageLocationId]`. Las claves legadas conservan su identidad y serialización, incluida la omisión de los campos de ubicación nulos. El hash es V2 cuando la intención normalizada contiene un destino localizado. Débitos y conteos por ID conservan el hash V1 sin consultar posiciones vigentes.
+- Los escritores actuales rechazan destinos localizados antes del replay operativo y fuentes localizadas al verificar las posiciones bloqueadas. El repositorio acota coincidencias V1 con ambos campos nulos y protege las escrituras directas. Ventas limita sus fuentes y evidencia a V1. Corrección verifica el origen disponible original antes de compensar y Apertura valida sus posiciones contra el manifiesto V1. Sus hashes propios se conservan.
+- La activación requiere autorización independiente, reglas de acceso por empresa y sucursal, adecuación de escritores y lectores por ubicación, y un plan aprobado para el stock legado. La barrera `InventoryPosition_location_activation_check` sigue vigente.
