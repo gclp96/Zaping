@@ -1,6 +1,6 @@
 Project Board — Zaping
 
-## Snapshot — Advanced Inventory V2 (2026-12-10)
+## Snapshot — Advanced Inventory V2 (2026-12-11)
 
 **M1 COMPLETE / M2 IN PROGRESS.**
 
@@ -11,7 +11,7 @@ Project Board — Zaping
 | M1 | INV-V2-01 — Organization Foundation | #309 | #310 | DONE |
 | M1 | INV-V2-02 — User Branch Access | #311 | #312 | DONE |
 | M1 | INV-V2-03 — Branch Context Selector | #313 | #314 | DONE |
-| M2 | INV-V2-04 — Physical Position Foundation | [#315](https://github.com/gclp96/Zaping/issues/315) | [#316](https://github.com/gclp96/Zaping/pull/316) | DONE |
+| M2 | INV-V2-06 — Legacy Location Readiness & Reconciliation | [#319](https://github.com/gclp96/Zaping/issues/319) | — | LOCAL PASS / INTEGRATION PENDING |
 | M2 | INV-V2-05 — Location-Aware Contracts | — | [#318](https://github.com/gclp96/Zaping/pull/318) | DONE |
 | M2 | INV-V2-06 | — | — | REFINEMENT / NOT READY FOR IMPLEMENTATION |
 
@@ -37,6 +37,37 @@ Fundamentos de persistencia de posiciones físicas por almacén y ubicación int
 ### Delivery record — INV-V2-05
 
 **5 SP completados · 2026-12-10.** Implementación `b2254c5`. AC-01 a AC-09 con 9/9 LOCAL PASS, revisión independiente APPROVED y CR-01/CR-02 RESOLVED. CI previa al merge 10/10 PASS. CI posterior al merge 5/5 PASS en cada una de las tres ramas sincronizadas. [Contrato y evidencia de cierre](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-05--location-aware-contracts)
+
+### Delivery record — INV-V2-06
+
+**Target:** 5 SP.
+
+**Estado:** LOCAL PASS / INTEGRATION PENDING.
+
+**Fecha de validación local:** 2026-12-11.
+
+| Indicador | Resultado |
+| --- | --- |
+| Target aprobado | 5 SP |
+| Story Points entregados | Pendiente de integración |
+| Unit tests focalizados | 31/31 PASS |
+| Regresión física | 339/339 PASS |
+| PostgreSQL Integration | 9/9 PASS |
+| PG-10 Cleanup | PASS |
+| Migraciones verificadas | 65/65 PASS |
+| Revisión técnica | CR-08-01 RESOLVED LOCAL |
+| ESLint / Prettier / Typecheck | PASS |
+| Backend Build | PASS |
+| CI | PENDING |
+| Merge | PENDING |
+
+Diagnóstico interno de preparación de inventario para futuras
+operaciones por almacén, con reconciliación física, aislamiento
+multiempresa y consistencia transaccional de solo lectura.
+
+La activación operativa permanece bloqueada.
+
+[Contrato y evidencia local](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-06--legacy-location-readiness--reconciliation-319)
 
 ### Restricciones
 
