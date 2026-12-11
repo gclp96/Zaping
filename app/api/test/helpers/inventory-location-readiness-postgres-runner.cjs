@@ -481,6 +481,7 @@ async function main() {
 async function execute() {
   try {
     await main();
+    stage = 'ephemeral cleanup';
   } finally {
     try {
       if (containerId && /^[a-f0-9]{64}$/.test(containerId)) {
@@ -488,8 +489,10 @@ async function execute() {
 
         docker(['stop', '-t', '5', containerId]);
 
-        assert.equal(
-          docker([
+        const cleanupDeadline = Date.now() + 15000;
+
+        while (true) {
+          const remaining = docker([
             'ps',
             '-a',
             '--no-trunc',
@@ -497,9 +500,26 @@ async function execute() {
             `id=${containerId}`,
             '--format',
             '{{.ID}}',
-          ]),
-          '',
-        );
+          ]);
+
+          if (remaining === '') {
+            break;
+          }
+
+          assert.equal(
+            remaining,
+            containerId,
+            'Unexpected container identity during cleanup',
+          );
+
+          if (Date.now() >= cleanupDeadline) {
+            throw new Error(
+              'Owned ephemeral container was not removed within the cleanup deadline',
+            );
+          }
+
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
         console.log(
           `PASS: PG-10 owned ephemeral container removed (${container})`,
         );

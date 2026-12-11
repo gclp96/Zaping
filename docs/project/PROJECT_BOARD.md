@@ -55,7 +55,7 @@ Fundamentos de persistencia de posiciones físicas por almacén y ubicación int
 | PostgreSQL Integration | 9/9 PASS |
 | PG-10 Cleanup | PASS |
 | Migraciones verificadas | 65/65 PASS |
-| Revisión técnica | CR-08-01 RESOLVED LOCAL |
+| Revisión técnica | CR-08-01 / CR-08-02 RESOLVED LOCAL |
 | ESLint / Prettier / Typecheck | PASS |
 | Backend Build | PASS |
 | CI | PENDING |
