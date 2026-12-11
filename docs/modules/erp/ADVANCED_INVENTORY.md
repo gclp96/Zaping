@@ -531,9 +531,158 @@ El cierre acredita la integración del código y la validación mediante CI y Po
 
 ## INV-V2-05 — Location-Aware Contracts
 
-**Estado:** IN PROGRESS · **Milestone:** M2 · **Estimación aprobada:** 5 SP.
+**Estado:** DONE / MERGED · **Milestone:** M2 · **Entrega:** 5 SP · **Cierre:** 2026-12-10.
+
+Implementación `b2254c5`, integrada mediante el PR #318 en `46df362d997b43756b34d45cddbb1f9fd752953b`. Diff de implementación de 15 archivos, +479/−28. `main`, `qa/integration` y `feat/inventory-v2` quedaron sincronizadas en el SHA de merge, con divergencia 0/0. [PR #318](https://github.com/gclp96/Zaping/pull/318)
+
+### Contrato implementado
 
 - `AVAILABLE` admite una clave legada, un almacén o un almacén con ubicación. Ambos IDs se validan como UUID y la ubicación requiere almacén. `CUSTODY` conserva ambas dimensiones nulas.
 - La clave localizada incorpora la tupla `["LOCATION", warehouseId, storageLocationId]`. Las claves legadas conservan su identidad y serialización, incluida la omisión de los campos de ubicación nulos. El hash es V2 cuando la intención normalizada contiene un destino localizado. Débitos y conteos por ID conservan el hash V1 sin consultar posiciones vigentes.
 - Los escritores actuales rechazan destinos localizados antes del replay operativo y fuentes localizadas al verificar las posiciones bloqueadas. El repositorio acota coincidencias V1 con ambos campos nulos y protege las escrituras directas. Ventas limita sus fuentes y evidencia a V1. Corrección verifica el origen disponible original antes de compensar y Apertura valida sus posiciones contra el manifiesto V1. Sus hashes propios se conservan.
+
+### Revisión y validación
+
+- **AC-01 a AC-09:** 9/9 LOCAL PASS. Revisión independiente **APPROVED**, registrada en el PR. **CR-01 RESOLVED** con el rechazo en la invocación directa de `classifyCommittedEffect()` antes de consultar el efecto. **CR-02 RESOLVED** con la canonicalización a minúsculas de los UUID de ubicación después de validarlos, preservando V1. [Registro de revisión](https://github.com/gclp96/Zaping/pull/318)
+- **Pruebas locales:** 248/248 pruebas focalizadas iniciales, 9/9 del upgrade S1 en PostgreSQL desechable y 11/11 de las guardas del runner. Después de las correcciones, 45/45 en la suite focalizada, incluidos los 4/4 hashes dorados V1. Las ejecuciones se solapan. El runner local S1 se ejecutó antes de las correcciones. Lint focalizado, typecheck y `git diff --check` aprobados. Build del backend aprobado antes de las correcciones.
+
+| Etapa | Ejecución de CI | Resultado |
+| --- | --- | --- |
+| Candidato `b2254c5` | [48616353770](https://github.com/gclp96/Zaping/actions/runs/48616353770) | 5/5 PASS |
+| PR #318 | [48617168876](https://github.com/gclp96/Zaping/actions/runs/48617168876) | 5/5 PASS |
+| `main` en el SHA de merge | [48621069654](https://github.com/gclp96/Zaping/actions/runs/48621069654) | 5/5 PASS |
+| `qa/integration` en el SHA de merge | [48621500324](https://github.com/gclp96/Zaping/actions/runs/48621500324) | 5/5 PASS |
+| `feat/inventory-v2` en el SHA de merge | [48621584729](https://github.com/gclp96/Zaping/actions/runs/48621584729) | 5/5 PASS |
+
+### Restricciones operativas
+
+- El cierre corresponde a la integración del contrato. Las operaciones localizadas siguen bloqueadas. El esquema, las migraciones, los datos persistentes y los flags permanecieron intactos. El cierre se realizó sin backfill, redistribución de stock ni despliegue productivo. El dispatcher automatizado sigue deshabilitado.
 - La activación requiere autorización independiente, reglas de acceso por empresa y sucursal, adecuación de escritores y lectores por ubicación, y un plan aprobado para el stock legado. La barrera `InventoryPosition_location_activation_check` sigue vigente.
+
+## INV-V2-06 — Legacy Location Readiness & Reconciliation (#319)
+
+**Estado:** LOCAL PASS / INTEGRATION PENDING.
+
+**Milestone:** M2 — Inventory Core.
+
+**Estimación:** 5 SP.
+
+**Fecha de validación local:** 2026-12-11.
+
+**Issue:** [#319](https://github.com/gclp96/Zaping/issues/319).
+
+### Contrato implementado
+
+- Diagnóstico interno de preparación para la futura distribución física
+  del inventario por almacén y ubicación.
+- Resolución de autoridad mediante InventoryAuthorityResolver.
+- Snapshot PostgreSQL READ ONLY con aislamiento RepeatableRead.
+- Autoridades LEGACY y CUTOVER bloqueadas sin evaluación física.
+- Reconciliación de Product.stock contra existencias físicas QUANTITY,
+  incluyendo AVAILABLE y CUSTODY.
+- Reconciliación de InventoryBatch.availableQuantity contra posiciones
+  AVAILABLE, independientemente de caducidad y actividad.
+- Identificación de posiciones AVAILABLE positivas sin almacén asignado.
+- Preservación de identidad, cantidad, revisión, lote, caducidad
+  y contexto de custodia.
+- Identificación de almacenes y ubicaciones existentes por Company.
+- Clasificación determinista READY, REVIEW y BLOCKED.
+- Precedencia de hallazgos bloqueantes sobre hallazgos de revisión.
+- Agregación exacta mediante bigint y serialización de cantidades
+  agregadas como strings.
+- Rechazo de fuentes con relaciones inconsistentes entre entidades.
+- activationAuthorized permanece siempre en false.
+
+### Interpretación del diagnóstico
+
+- READY: no existen bloqueos o pendientes detectados dentro del alcance.
+- REVIEW: existen posiciones AVAILABLE positivas sin ubicación asignada.
+- BLOCKED: autoridad no física, discrepancias, cantidades inválidas,
+  posiciones localizadas inesperadas, tracking incompatible
+  o ausencia de almacenes configurados.
+
+READY no constituye autorización de activación ni certificación
+integral del historial de inventario.
+
+AVAILABLE representa el estado físico y no necesariamente
+la disponibilidad comercial.
+
+CUSTODY no se considera stock pendiente de asignación a almacén.
+
+### Revisión técnica
+
+- Revisión estática de los cinco archivos del incremento.
+- CR-08-01 RESOLVED LOCAL: el runner verifica la ascendencia del
+  baseline integrado de INV-V2-05, en lugar de exigir un HEAD exacto
+  o una rama específica.
+- Baseline certificado de esquema y migraciones:
+  46df362d997b43756b34d45cddbb1f9fd752953b.
+- Incorporación de tres pruebas adicionales para posiciones AVAILABLE
+  con saldo cero, relaciones incompatibles producto-lote y ausencia
+  de almacenes en inventarios vacíos.
+  - CR-08-02 RESOLVED LOCAL: se corrigió la comprobación de eliminación
+  del contenedor PostgreSQL desechable mediante polling acotado
+  posterior a docker stop. Se conserva la verificación de identidad
+  y se exige la ausencia efectiva del contenedor.
+- Revalidación posterior a CR-08-02: PostgreSQL 9/9 PASS,
+  PG-10 PASS, 65/65 migraciones verificadas, barrera SQL preservada,
+  cero contenedores residuales y exit code 0.
+- Los contenedores preexistentes permanecieron activos.
+  No se modificó código productivo ni bases persistentes.
+
+### Evidencia local
+
+| Quality Gate | Resultado |
+| --- | --- |
+| Unit tests INV-V2-06 | 31/31 PASS |
+| Regresión del dominio físico | 339/339 PASS |
+| Suites del dominio físico | 15/15 PASS |
+| PostgreSQL Integration | 9/9 PASS |
+| PG-10 Ephemeral Cleanup | PASS |
+| Migraciones existentes verificadas | 65/65 PASS |
+| ESLint focalizado | PASS |
+| Prettier | PASS |
+| Runner syntax | PASS |
+| TypeScript typecheck | PASS |
+| Backend build | PASS |
+| SQL Activation Barrier | PASS |
+
+Las 31 pruebas unitarias están incluidas en las 339 de regresión.
+El total no duplicado es de 348 pruebas aprobadas, más PG-10.
+
+### Seguridad y aislamiento
+
+- PostgreSQL 16 desechable, tmpfs y puerto dinámico en loopback.
+- Usuario temporal sin privilegios de superusuario.
+- Identidad, nombres y checksums de migraciones verificados.
+- Rechazo de escrituras dentro del diagnóstico mediante SQLSTATE 25006.
+- Snapshot consistente ante una escritura concurrente confirmada.
+- Preservación de cantidades, revisiones, proyecciones y efectos físicos.
+- Aislamiento multiempresa comprobado sobre registros persistidos.
+- Eliminación efectiva del contenedor desechable.
+
+### Restricciones y limitaciones
+
+- Sin modificaciones de esquema ni nuevas migraciones.
+- Sin backfill ni asignación automática de existencias.
+- Sin modificación de escritores operativos.
+- Sin endpoint público ni registro en módulos productivos.
+- Sin cambios en bases persistentes.
+- Sin activación multisucursal ni despliegue productivo.
+- Dispatcher legado deshabilitado.
+- La barrera InventoryPosition_location_activation_check permanece vigente.
+- El diagnóstico no certifica exhaustivamente el historial de efectos
+  ni la integridad de Healthcare.
+- El snapshot no garantiza la vigencia futura del resultado.
+- El consumo de memoria para inventarios grandes requiere benchmarks.
+- Cualquier exposición futura del diagnóstico requiere autorización
+  explícita y un contrato de acceso multiempresa.
+
+### Integración pendiente
+
+- Verificación del diff completo en staging.
+- Commit candidato.
+- Revalidación del runner sobre el commit candidato.
+- Pull Request y CI.
+- Merge autorizado y sincronización de ramas.
+- Cierre del issue #319.
