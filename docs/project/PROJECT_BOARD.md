@@ -1,32 +1,56 @@
 Project Board — Zaping
 
-## Snapshot — Advanced Inventory V2 (2026-12-11)
+## Snapshot — Advanced Inventory V2 (2026-12-12)
 
 **M1 COMPLETE / M2 IN PROGRESS.**
 
-`main`, `qa/integration` y `feat/inventory-v2` sincronizadas en `46df362d997b43756b34d45cddbb1f9fd752953b`, con divergencia 0/0 al cierre de INV-V2-05.
+`main`, `qa/integration` y `feat/inventory-v2` sincronizadas en
+`ad6ea6f886802a9f5fa49da4a704c50b42df929a`,
+con divergencia 0/0 al cierre técnico de INV-V2-06.
 
 | Milestone | Work item | Issue | PR | Estado |
 | --- | --- | --- | --- | --- |
 | M1 | INV-V2-01 — Organization Foundation | #309 | #310 | DONE |
 | M1 | INV-V2-02 — User Branch Access | #311 | #312 | DONE |
 | M1 | INV-V2-03 — Branch Context Selector | #313 | #314 | DONE |
-| M2 | INV-V2-06 — Legacy Location Readiness & Reconciliation | [#319](https://github.com/gclp96/Zaping/issues/319) | — | LOCAL PASS / INTEGRATION PENDING |
-| M2 | INV-V2-05 — Location-Aware Contracts | — | [#318](https://github.com/gclp96/Zaping/pull/318) | DONE |
-| M2 | INV-V2-06 | — | — | REFINEMENT / NOT READY FOR IMPLEMENTATION |
+| M2 | INV-V2-04 — Physical Position Foundation | #315 | #316 | DONE |
+| M2 | INV-V2-05 — Location-Aware Contracts | — | #318 | DONE |
+| M2 | INV-V2-06 — Legacy Location Readiness & Reconciliation | #319 | #320 | DONE / MERGED / QA CI PASS |
 
-### Delivery record — INV-V2-04
+### Delivery record — INV-V2-06
+
+**Estado:** DONE / MERGED / QA CI PASS.
+
+**Fecha de cierre técnico:** 2026-12-12.
 
 | Indicador | Resultado |
 | --- | --- |
-| Target aprobado | 8 SP |
-| Target completado | 8 SP |
-| Fecha de cierre | 2026-12-09 |
-| Acceptance Criteria | 11/11 PASS |
-| Quality Gates | 9/9 PASS |
-| CI finales | 20/20 PASS |
-| Historical upgrade pre-S1 | 9/9 PASS |
-| Replay histórico | 6/6 PASS |
+| Target aprobado | 5 SP |
+| Story Points entregados | 5 SP |
+| Acceptance Criteria | 10/10 PASS |
+| Unit tests focalizados | 31/31 PASS |
+| Regresión física | 339/339 PASS |
+| PostgreSQL Integration | 9/9 PASS |
+| Total de pruebas sin duplicación | 348/348 PASS |
+| PG-10 Cleanup | PASS |
+| Migraciones verificadas | 65/65 PASS |
+| Revisión técnica | CR-08-01 / CR-08-02 RESOLVED |
+| ESLint / Prettier / Typecheck | PASS |
+| Backend Build | PASS |
+| CI previa al merge | 10/10 PASS |
+| CI posterior al merge | 15/15 PASS |
+| CI consolidada | 25/25 PASS |
+| Merge | PR #320 |
+| Sincronización remota | 3/3 PASS |
+| Sincronización local | PASS |
+
+Diagnóstico interno de preparación de inventario para futuras
+operaciones por almacén, con reconciliación física, aislamiento
+multiempresa y consistencia transaccional de solo lectura.
+
+La activación operativa permanece bloqueada.
+
+[Contrato y evidencia de cierre](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-06--legacy-location-readiness--reconciliation-319)
 
 Las cifras de CI corresponden a las cuatro ejecuciones finales posteriores a FIX-01. Al cierre de INV-V2-04, `main` y `qa/integration` estaban sincronizadas en `5b53b113461f500ce55bcf37de9a403ceeaae92e`, con divergencia 0/0. [Documentación canónica de INV-V2-04](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-04--physical-position-foundation-315)
 

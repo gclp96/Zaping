@@ -561,15 +561,21 @@ Implementación `b2254c5`, integrada mediante el PR #318 en `46df362d997b43756b3
 
 ## INV-V2-06 — Legacy Location Readiness & Reconciliation (#319)
 
-**Estado:** LOCAL PASS / INTEGRATION PENDING.
+**Estado:** DONE / MERGED / QA CI PASS.
 
 **Milestone:** M2 — Inventory Core.
 
-**Estimación:** 5 SP.
+**Estimación y entrega:** 5 SP.
 
 **Fecha de validación local:** 2026-12-11.
 
+**Fecha de integración:** 2026-12-11.
+
+**Fecha de cierre técnico:** 2026-12-12.
+
 **Issue:** [#319](https://github.com/gclp96/Zaping/issues/319).
+
+**PR:** [#320](https://github.com/gclp96/Zaping/pull/320).
 
 ### Contrato implementado
 
@@ -680,9 +686,40 @@ El total no duplicado es de 348 pruebas aprobadas, más PG-10.
 
 ### Integración pendiente
 
-- Verificación del diff completo en staging.
-- Commit candidato.
-- Revalidación del runner sobre el commit candidato.
-- Pull Request y CI.
-- Merge autorizado y sincronización de ramas.
-- Cierre del issue #319.
+
+### Evidencia de integración y cierre técnico
+
+- Acceptance Criteria: 10/10 LOCAL PASS.
+- Revisión independiente: APPROVED WITH CHANGES.
+- CR-08-01 y CR-08-02: RESOLVED.
+- Candidato certificado:
+  `9d185a0b4e1cbbf4951ae902d3272c8d016e85c5`.
+- Merge PR #320:
+  `ad6ea6f886802a9f5fa49da4a704c50b42df929a`.
+- Merge y sincronización autorizados por el propietario.
+- Las tres ramas remotas quedaron sincronizadas mediante fast-forward
+  en el SHA integrado, con divergencia 0/0.
+- Sincronización local de feat/inventory-v2 confirmada el 2026-12-12.
+
+| Etapa | Ejecución CI | Resultado |
+| --- | --- | --- |
+| Candidate Push | [48887978023](https://github.com/gclp96/Zaping/actions/runs/48887978023) | 5/5 PASS |
+| PR #320 | [48888234179](https://github.com/gclp96/Zaping/actions/runs/48888234179) | 5/5 PASS |
+| main | [48889733622](https://github.com/gclp96/Zaping/actions/runs/48889733622) | 5/5 PASS |
+| qa/integration | [48891896022](https://github.com/gclp96/Zaping/actions/runs/48891896022) | 5/5 PASS |
+| feat/inventory-v2 | [48891902960](https://github.com/gclp96/Zaping/actions/runs/48891902960) | 5/5 PASS |
+
+**Total CI: 25/25 PASS.**
+
+**Total de pruebas locales sin duplicación: 348/348 PASS, más PG-10.**
+
+El cierre técnico acredita la implementación e integración del
+diagnóstico, no la activación del inventario por ubicación.
+
+No se realizaron despliegues productivos, backfill, migraciones
+sobre bases persistentes ni modificaciones de flags.
+
+La barrera InventoryPosition_location_activation_check permanece vigente.
+
+Cierre administrativo del issue #319 pendiente del registro
+documental definitivo.
