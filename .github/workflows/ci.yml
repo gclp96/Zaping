@@ -138,6 +138,142 @@ jobs:
       - name: Verify Inventory V2 physical position foundation
         run: node test/inventory-position-foundation.run.cjs
 
+  inventory-v2-branch-authorization:
+    name: Inventory V2 Branch Authorization
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      NODE_ENV: test
+    defaults:
+      run:
+        working-directory: app/api
+    steps:
+      - name: Checkout baseline history and candidate
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/api/package-lock.json
+
+      - name: Install API dependencies
+        run: npm ci
+
+      - name: Generate candidate Prisma client
+        run: npm exec -- prisma generate
+
+      - name: Install pinned Docker packages on the hosted VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(dpkg --print-architecture)" = amd64
+          . /etc/os-release
+          test "$ID" = ubuntu
+          test "$VERSION_CODENAME" = noble
+
+          package_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$package_dir"' EXIT
+          chmod 0755 "$package_dir"
+          docker_build='29.10.0-1~ubuntu.24.04~noble'
+          containerd_build='2.4.3-1~ubuntu.24.04~noble'
+          package_base='https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64'
+          packages=(
+            "docker-ce_${docker_build}_amd64.deb"
+            "docker-ce-cli_${docker_build}_amd64.deb"
+            "docker-ce-rootless-extras_${docker_build}_amd64.deb"
+            "containerd.io_${containerd_build}_amd64.deb"
+          )
+          for package in "${packages[@]}"; do
+            curl --fail --silent --show-error --location --proto '=https' \
+              --retry 3 --connect-timeout 10 --max-time 120 \
+              --output "$package_dir/$package" "$package_base/$package"
+          done
+          # SHA-256 values from the Docker-signed Noble stable amd64 APT index.
+          (
+            cd "$package_dir"
+            printf '%s  %s\n' \
+              85abe031338e48e9cb157238732b2c40aeb4f1741d399f64042abcca2950c951 "${packages[0]}" \
+              a9d3801c3efd3c78786948e8dd1c023796c9145aca8c882818664e79402578f1 "${packages[1]}" \
+              855cf6f8e74a34b7c0b9477997f5e3ce0967fb8c33725b0c964f1f293307188f "${packages[2]}" \
+              ae3acbe649ceb2bb957d4267a6bc685e40f601370d7aff06d82af340b57ab044 "${packages[3]}" |
+              sha256sum --check
+          )
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends --allow-downgrades \
+            apparmor dbus-user-session uidmap slirp4netns "${packages[@]/#/$package_dir/}"
+          for package in docker-ce docker-ce-cli docker-ce-rootless-extras; do
+            test "$(dpkg-query -W -f='${Version}' "$package")" = "5:$docker_build"
+          done
+          test "$(dpkg-query -W -f='${Version}' containerd.io)" = "$containerd_build"
+          # Keep the system daemon and its socket out of the test path.
+          sudo systemctl stop docker.socket docker.service
+
+      - name: Start and verify the rootless daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DOCKER_HOST DOCKER_CONTEXT
+          runner_uid="$(id -u)"
+          runner_user="$(id -un)"
+          test "$runner_uid" -ne 0
+          command -v newuidmap newgidmap >/dev/null
+          for mappings in /etc/subuid /etc/subgid; do
+            awk -F: -v name="$runner_user" -v uid="$runner_uid" \
+              '($1 == name || $1 == uid) && $3 >= 65536 { found = 1 } END { exit !found }' "$mappings"
+          done
+
+          # AppArmor remains active. Noble provides the packaged rootlesskit profile.
+          sudo loginctl enable-linger "$runner_user"
+          sudo systemctl start "user@$runner_uid.service"
+          export XDG_RUNTIME_DIR="/run/user/$runner_uid"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          test -S "$XDG_RUNTIME_DIR/bus"
+          dockerd-rootless-setuptool.sh install
+          systemctl --user is-active --quiet docker.service
+
+          docker context use rootless
+          socket="$XDG_RUNTIME_DIR/docker.sock"
+          test "$(docker context inspect rootless --format '{{.Endpoints.docker.Host}}')" = "unix://$socket"
+          test -S "$socket"
+          test ! -L "$socket"
+          test "$(stat -c '%u' "$socket")" = "$runner_uid"
+          chmod 0600 "$socket"
+          test "$(stat -c '%a' "$socket")" = 600
+          daemon_pid="$(systemctl --user show docker.service --property=MainPID --value)"
+          test "$daemon_pid" -gt 1
+          test "$(ps -o euid= -p "$daemon_pid" | xargs)" = "$runner_uid"
+          docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' | grep -Fx name=rootless
+          test "$(docker version --format '{{.Server.Version}}')" = 29.10.0
+          printf 'XDG_RUNTIME_DIR=%s\n' "$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+
+      - name: Pull PostgreSQL 16 into the rootless daemon
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DOCKER_HOST DOCKER_CONTEXT
+          test "$(docker context show)" = rootless
+          docker info --format '{{range .SecurityOptions}}{{println .}}{{end}}' | grep -Fx name=rootless
+          docker pull postgres:16
+          docker image inspect postgres:16 --format 'PostgreSQL image ID={{.Id}} repo digests={{json .RepoDigests}}'
+
+      - name: Verify transactional branch authorization on disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DOCKER_HOST DOCKER_CONTEXT
+          test "$(docker context show)" = rootless
+          node --check test/helpers/transactional-branch-authorization-postgres-runner.cjs
+          # This certifies the unchanged baseline schema and exactly 65 existing
+          # migrations. Future migration compatibility requires explicit review.
+          node test/helpers/transactional-branch-authorization-postgres-runner.cjs --run-isolated
+
   api:
     name: API
     runs-on: ubuntu-latest
