@@ -626,7 +626,7 @@ CUSTODY no se considera stock pendiente de asignación a almacén.
 - Incorporación de tres pruebas adicionales para posiciones AVAILABLE
   con saldo cero, relaciones incompatibles producto-lote y ausencia
   de almacenes en inventarios vacíos.
-  - CR-08-02 RESOLVED LOCAL: se corrigió la comprobación de eliminación
+- CR-08-02 RESOLVED LOCAL: se corrigió la comprobación de eliminación
   del contenedor PostgreSQL desechable mediante polling acotado
   posterior a docker stop. Se conserva la verificación de identidad
   y se exige la ausencia efectiva del contenedor.
@@ -683,9 +683,6 @@ El total no duplicado es de 348 pruebas aprobadas, más PG-10.
 - El consumo de memoria para inventarios grandes requiere benchmarks.
 - Cualquier exposición futura del diagnóstico requiere autorización
   explícita y un contrato de acceso multiempresa.
-
-### Integración pendiente
-
 
 ### Evidencia de integración y cierre técnico
 

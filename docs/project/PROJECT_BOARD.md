@@ -17,6 +17,29 @@ con divergencia 0/0 al cierre técnico de INV-V2-06.
 | M2 | INV-V2-05 — Location-Aware Contracts | — | #318 | DONE |
 | M2 | INV-V2-06 — Legacy Location Readiness & Reconciliation | #319 | #320 | DONE / MERGED / QA CI PASS |
 
+### Delivery record — INV-V2-04
+
+| Indicador | Resultado |
+| --- | --- |
+| Target aprobado | 8 SP |
+| Target completado | 8 SP |
+| Fecha de cierre | 2026-12-09 |
+| Acceptance Criteria | 11/11 PASS |
+| Quality Gates | 9/9 PASS |
+| CI finales | 20/20 PASS |
+| Historical upgrade pre-S1 | 9/9 PASS |
+| Replay histórico | 6/6 PASS |
+
+Las cifras de CI corresponden a las cuatro ejecuciones finales posteriores a FIX-01. Al cierre de INV-V2-04, `main` y `qa/integration` estaban sincronizadas en `5b53b113461f500ce55bcf37de9a403ceeaae92e`, con divergencia 0/0. [Documentación canónica de INV-V2-04](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-04--physical-position-foundation-315)
+
+### Alcance entregado
+
+Fundamentos de persistencia de posiciones físicas por almacén y ubicación interna, integridad multiempresa, unicidad, preservación histórica y barrera de activación con denegación por defecto. La entrega cubre exclusivamente la fase Expand de la estrategia Expand / Migrate / Activate.
+
+### Delivery record — INV-V2-05
+
+**5 SP completados · 2026-12-10.** Implementación `b2254c5`. AC-01 a AC-09 con 9/9 LOCAL PASS, revisión independiente APPROVED y CR-01/CR-02 RESOLVED. CI previa al merge 10/10 PASS. CI posterior al merge 5/5 PASS en cada una de las tres ramas sincronizadas. [Contrato y evidencia de cierre](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-05--location-aware-contracts)
+
 ### Delivery record — INV-V2-06
 
 **Estado:** DONE / MERGED / QA CI PASS.
@@ -51,47 +74,6 @@ multiempresa y consistencia transaccional de solo lectura.
 La activación operativa permanece bloqueada.
 
 [Contrato y evidencia de cierre](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-06--legacy-location-readiness--reconciliation-319)
-
-Las cifras de CI corresponden a las cuatro ejecuciones finales posteriores a FIX-01. Al cierre de INV-V2-04, `main` y `qa/integration` estaban sincronizadas en `5b53b113461f500ce55bcf37de9a403ceeaae92e`, con divergencia 0/0. [Documentación canónica de INV-V2-04](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-04--physical-position-foundation-315)
-
-### Alcance entregado
-
-Fundamentos de persistencia de posiciones físicas por almacén y ubicación interna, integridad multiempresa, unicidad, preservación histórica y barrera de activación con denegación por defecto. La entrega cubre exclusivamente la fase Expand de la estrategia Expand / Migrate / Activate.
-
-### Delivery record — INV-V2-05
-
-**5 SP completados · 2026-12-10.** Implementación `b2254c5`. AC-01 a AC-09 con 9/9 LOCAL PASS, revisión independiente APPROVED y CR-01/CR-02 RESOLVED. CI previa al merge 10/10 PASS. CI posterior al merge 5/5 PASS en cada una de las tres ramas sincronizadas. [Contrato y evidencia de cierre](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-05--location-aware-contracts)
-
-### Delivery record — INV-V2-06
-
-**Target:** 5 SP.
-
-**Estado:** LOCAL PASS / INTEGRATION PENDING.
-
-**Fecha de validación local:** 2026-12-11.
-
-| Indicador | Resultado |
-| --- | --- |
-| Target aprobado | 5 SP |
-| Story Points entregados | Pendiente de integración |
-| Unit tests focalizados | 31/31 PASS |
-| Regresión física | 339/339 PASS |
-| PostgreSQL Integration | 9/9 PASS |
-| PG-10 Cleanup | PASS |
-| Migraciones verificadas | 65/65 PASS |
-| Revisión técnica | CR-08-01 / CR-08-02 RESOLVED LOCAL |
-| ESLint / Prettier / Typecheck | PASS |
-| Backend Build | PASS |
-| CI | PENDING |
-| Merge | PENDING |
-
-Diagnóstico interno de preparación de inventario para futuras
-operaciones por almacén, con reconciliación física, aislamiento
-multiempresa y consistencia transaccional de solo lectura.
-
-La activación operativa permanece bloqueada.
-
-[Contrato y evidencia local](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-06--legacy-location-readiness--reconciliation-319)
 
 ### Restricciones
 
