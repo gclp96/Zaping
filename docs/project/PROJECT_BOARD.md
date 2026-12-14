@@ -1,12 +1,12 @@
 Project Board — Zaping
 
-## Snapshot — Advanced Inventory V2 (2026-12-12)
+## Snapshot — Advanced Inventory V2 (2026-12-14)
 
 **M1 COMPLETE / M2 IN PROGRESS.**
 
 `main`, `qa/integration` y `feat/inventory-v2` sincronizadas en
-`ad6ea6f886802a9f5fa49da4a704c50b42df929a`,
-con divergencia 0/0 al cierre técnico de INV-V2-06.
+`705370154383d33192596de6361bae779ec4ac6c`,
+con divergencia 0/0 al cierre técnico de INV-V2-07.
 
 | Milestone | Work item | Issue | PR | Estado |
 | --- | --- | --- | --- | --- |
@@ -16,6 +16,7 @@ con divergencia 0/0 al cierre técnico de INV-V2-06.
 | M2 | INV-V2-04 — Physical Position Foundation | #315 | #316 | DONE |
 | M2 | INV-V2-05 — Location-Aware Contracts | — | #318 | DONE |
 | M2 | INV-V2-06 — Legacy Location Readiness & Reconciliation | #319 | #320 | DONE / MERGED / QA CI PASS |
+| M2 | INV-V2-07 — Transactional Branch Authorization | #324 | #322 / #323 | TECHNICALLY COMPLETE / MERGED / CI PASS |
 
 ### Delivery record — INV-V2-04
 
@@ -74,6 +75,46 @@ multiempresa y consistencia transaccional de solo lectura.
 La activación operativa permanece bloqueada.
 
 [Contrato y evidencia de cierre](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-06--legacy-location-readiness--reconciliation-319)
+
+### Delivery record — INV-V2-07
+
+**Estado:** TECHNICALLY COMPLETE / MERGED / CI PASS.
+
+**Fecha de cierre técnico:** 2026-12-14.
+
+| Indicador | Resultado |
+| --- | --- |
+| Clasificación | C |
+| Estimación retrospectiva | 5 SP |
+| Acceptance Criteria | 14/14 PASS |
+| Unit tests focalizados | 29/29 PASS |
+| API unit tests | 3270/3270 PASS |
+| API suites | 174/174 PASS |
+| PostgreSQL Integration | 13/13 PASS |
+| Nuevas pruebas sin duplicación | 42 |
+| PG-14 Cleanup | PASS |
+| Migraciones verificadas | 65/65 PASS |
+| CR-06 CI Compatibility | RESOLVED |
+| CI posterior a CR-06-FIX01 | 48/48 PASS |
+| Implementation PR | #322 |
+| Main Integration PR | #323 |
+| Sincronización remota | 3/3 PASS |
+| Certificación de ramas finales | PASS |
+
+Infraestructura de autorización transaccional por sucursal,
+con resolución persistida de recursos, aislamiento multiempresa,
+permisos READ/OPERATE y coordinación de revocaciones concurrentes.
+
+Los escritores operativos todavía no consumen este contrato.
+
+El inventario localizado permanece deshabilitado.
+
+[Contrato y evidencia de cierre](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-07--transactional-branch-authorization-324)
+
+**M2 permanece IN PROGRESS.** Los incrementos INV-V2-04,
+INV-V2-05 e INV-V2-06 suman 18 SP entregados.
+INV-V2-07 incorpora una estimación retrospectiva de 5 SP,
+pendiente del cierre administrativo del issue #324.
 
 ### Restricciones
 

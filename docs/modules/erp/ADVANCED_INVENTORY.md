@@ -720,3 +720,195 @@ La barrera InventoryPosition_location_activation_check permanece vigente.
 
 Cierre administrativo del issue #319 pendiente del registro
 documental definitivo.
+
+## INV-V2-07 — Transactional Branch Authorization (#324)
+
+**Estado:** TECHNICALLY COMPLETE / MERGED / CI PASS.
+
+**Milestone:** M2 — Inventory Core.
+
+**Clasificación:** C.
+
+**Estimación retrospectiva:** 5 SP.
+
+**Fecha de cierre técnico:** 2026-12-14.
+
+**Issue:** [#324](https://github.com/gclp96/Zaping/issues/324).
+
+**PR de implementación:** [#322](https://github.com/gclp96/Zaping/pull/322).
+
+**PR de integración:** [#323](https://github.com/gclp96/Zaping/pull/323).
+
+### Contrato implementado
+
+- Componente interno authorizeBranchInTransaction.
+- Transacción Prisma propiedad del consumidor.
+- Aislamiento PostgreSQL READ COMMITTED obligatorio.
+- Identidad del actor y Company autenticadas por el consumidor.
+- Política de roles seleccionada por el servidor.
+- Validación del actor persistido, estado activo y rol vigente.
+- Validación de acceso READ a la sucursal primaria.
+- Resolución persistida de Branch, Warehouse y StorageLocation.
+- Resolución de recursos limitada a la Company.
+- Validación de permisos READ y OPERATE.
+- OPERATE requiere canRead y canOperate.
+- Deduplicación de objetivos con precedencia de OPERATE.
+- Autorización de todos los objetivos solicitados.
+- Sin bypass por rol ADMIN.
+- Denegación uniforme HTTP 403 para recursos no autorizados.
+- Decisión válida exclusivamente dentro de la transacción.
+
+### Protocolo de concurrencia
+
+La autorización obtiene un bloqueo FOR SHARE sobre la fila
+User del actor, limitada por identidad y Company.
+
+Los grants se consultan mediante una sentencia posterior
+al bloqueo, utilizando un snapshot READ COMMITTED actualizado.
+
+Los escritores coordinados de acceso deben modificar primero
+la fila User antes de modificar los grants, como ocurre con
+el CAS de branchAccessVersion.
+
+El contrato garantiza la coordinación con dichos escritores
+durante la transacción y permite autorizaciones concurrentes
+compatibles sobre un mismo actor.
+
+El consumidor debe respetar el siguiente orden:
+
+1. Company Authority Fence, cuando corresponda.
+2. Autorización transaccional y bloqueo del actor.
+3. Bloqueos del dominio operativo.
+4. Bloqueos Product, InventoryBatch e InventoryPosition.
+
+El componente no verifica las precondiciones de ordenamiento
+que son responsabilidad del consumidor.
+
+Cualquier fallo de autorización debe propagarse para abortar
+la transacción de negocio completa.
+
+### Obligaciones de futuros consumidores
+
+- Utilizar identidad autenticada y política de roles del servidor.
+- No reutilizar decisiones fuera de la transacción.
+- Autorizar nuevamente cada intento o retry.
+- Autorizar antes de devolver resultados de replay localizado.
+- Preservar el protocolo de bloqueo acordado.
+- No incorporar escritores que modifiquen grants sin coordinación.
+
+La modificación directa de grants mediante SQL no coordinado,
+el reparenting de recursos y la revocación transaccional de
+JWT authVersion quedan fuera del contrato.
+
+La integración real de escritores, retries y replay localizado
+requiere incrementos posteriores.
+
+### Quality Gates
+
+| Control | Resultado |
+| --- | --- |
+| Acceptance Criteria | 14/14 PASS dentro del alcance |
+| Unit tests focalizados | 29/29 PASS |
+| API unit tests | 3270/3270 PASS |
+| API test suites | 174/174 PASS |
+| PostgreSQL Integration | 13/13 PASS |
+| PG-14 Ephemeral Cleanup | PASS |
+| Migraciones existentes verificadas | 65/65 PASS |
+| TypeScript typecheck | PASS |
+| Backend build | PASS |
+| ESLint | PASS |
+| SQL Activation Barrier | PASS |
+| Posiciones localizadas | 0 |
+| CI posteriores a CR-06-FIX01 | 48/48 PASS |
+
+Las 29 pruebas focalizadas están incluidas en las 3270
+pruebas unitarias de API.
+
+Se incorporaron 42 nuevas pruebas: 29 unitarias y 13
+de integración PostgreSQL. PG-14 corresponde a limpieza
+del entorno y no se contabiliza como una prueba adicional.
+
+### PostgreSQL Integration
+
+| Caso | Validación | Resultado |
+| --- | --- | --- |
+| PG-01 | Resolución persistida de recursos | PASS |
+| PG-02 | Revocación secundaria de OPERATE | PASS |
+| PG-03 | Coordinación de autorización y reemplazo | PASS |
+| PG-04 | Lectura actualizada después de revocación | PASS |
+| PG-05 | Rollback de modificación de grants | PASS |
+| PG-06 | Desactivación concurrente del actor | PASS |
+| PG-07 | Cambio concurrente de rol | PASS |
+| PG-08 | Coexistencia de autorizaciones | PASS |
+| PG-09 | Aislamiento e independencia multiempresa | PASS |
+| PG-10 | Denegación de operación multiobjetivo | PASS |
+| PG-11 | Rollback de efectos parciales | PASS |
+| PG-12 | Nueva autorización después de revocación | PASS |
+| PG-13 | Preservación de barrera SQL | PASS |
+| PG-14 | Limpieza del entorno desechable | PASS |
+
+### Revisión técnica y CI
+
+- CR-05: compatibilidad de baseline y ascendencia Git resuelta.
+- CR-06: aprovisionamiento Docker Rootless en CI resuelto.
+- CR-07: endurecimiento de limpieza del contenedor.
+- CR-08: evidencia reforzada de independencia multiempresa.
+
+La ejecución inicial de CI detectó que Docker Rootful
+permanecía accesible desde la VM de GitHub Actions.
+
+CR-06-FIX01 deshabilita el servicio y socket Rootful,
+verifica su inactividad y elimina el socket residual.
+
+La corrección fue certificada sin deshabilitar AppArmor,
+sin utilizar un fallback Rootful y sin debilitar los guards.
+
+El gate utiliza PostgreSQL 16 desechable, Docker Rootless,
+tmpfs, puerto dinámico loopback y credenciales temporales.
+
+### Trazabilidad de integración
+
+| Referencia | SHA |
+| --- | --- |
+| Baseline | 22b37e69deb39766a91923728e167321006d4a60 |
+| Implementación | a75986f55d1812afb95093750770607b9a7e4f14 |
+| CR-06-FIX01 | 30b80c124d9fdb7533f07af39e47e6fbd27c3bc4 |
+| Merge PR #322 | 3500010febba2a1c04ab0a60b6da9a09577e6419 |
+| Merge PR #323 | 705370154383d33192596de6361bae779ec4ac6c |
+
+| Etapa | CI Run | Resultado |
+| --- | --- | --- |
+| Candidate Push | [49361824869](https://github.com/gclp96/Zaping/actions/runs/49361824869) | 6/6 PASS |
+| PR #322 | [49361839238](https://github.com/gclp96/Zaping/actions/runs/49361839238) | 6/6 PASS |
+| Inventory V2 post-merge | [49364172220](https://github.com/gclp96/Zaping/actions/runs/49364172220) | 6/6 PASS |
+| QA Integration | [49367476467](https://github.com/gclp96/Zaping/actions/runs/49367476467) | 6/6 PASS |
+| PR #323 | [49369894985](https://github.com/gclp96/Zaping/actions/runs/49369894985) | 6/6 PASS |
+| Main post-merge | [49371560977](https://github.com/gclp96/Zaping/actions/runs/49371560977) | 6/6 PASS |
+| Inventory V2 final sync | [49377054620](https://github.com/gclp96/Zaping/actions/runs/49377054620) | 6/6 PASS |
+| QA final sync | [49377054437](https://github.com/gclp96/Zaping/actions/runs/49377054437) | 6/6 PASS |
+
+**Total CI posterior a CR-06-FIX01: 48/48 PASS.**
+
+Las tres ramas centrales quedaron sincronizadas en
+705370154383d33192596de6361bae779ec4ac6c.
+
+### Restricciones y estado de activación
+
+- Sin cambios de esquema ni nuevas migraciones.
+- Sin cambios de dependencias o lockfiles.
+- Sin modificación de escritores productivos.
+- Sin endpoints públicos nuevos.
+- Sin cambios de flags.
+- Sin modificaciones de bases persistentes.
+- Sin backfill ni redistribución de stock.
+- Sin despliegue productivo.
+- Sin activación de inventario localizado.
+- Dispatcher legado permanece deshabilitado.
+- Barrera InventoryPosition_location_activation_check vigente.
+
+El cierre técnico acredita la infraestructura de autorización
+transaccional y su protocolo de concurrencia, no la habilitación
+operativa de Advanced Inventory V2.
+
+El cierre administrativo del issue #324 queda sujeto a la
+integración y certificación del registro documental.
