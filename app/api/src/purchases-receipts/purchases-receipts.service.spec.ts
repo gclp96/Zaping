@@ -530,6 +530,48 @@ describe('PurchaseReceiptsService', () => {
     expect(batchCreateArgs?.data).toMatchObject(expectedData);
   }
 
+  it.each([false, true])(
+    'INV-V2-08 blocks localized replay through the legacy path (same hash=%s)',
+    async (sameHash) => {
+      const dto: CreatePurchaseReceiptDto = {
+        purchaseId: lotTrackingPurchaseId,
+        items: [
+          {
+            purchaseItemId: firstPurchaseItemId,
+            quantityReceived: 1,
+          },
+        ],
+      };
+
+      const warehouseId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+      const receipt = {
+        id: '66666666-6666-4666-8666-666666666666',
+        warehouseId,
+        storageLocationId: null,
+      };
+
+      prisma.idempotencyRecord.findUnique.mockResolvedValue({
+        resourceId: receipt.id,
+        requestHash: createPurchaseReceiptRequestHash(
+          sameHash ? dto : { ...dto, warehouseId },
+        ),
+      });
+
+      prisma.purchaseReceipt.findFirst.mockResolvedValue(receipt);
+
+      await expect(
+        createReceipt(lotTrackingCompanyId, lotTrackingUserId, dto),
+      ).rejects.toMatchObject({
+        status: 403,
+      });
+
+      expectNoReceiptMutations();
+
+      expect(transactionClient.idempotencyRecord.create).not.toHaveBeenCalled();
+    },
+  );
+
   it('should be defined', () => {
     expect(service).toBeDefined();
   });
@@ -2327,7 +2369,11 @@ describe('PurchaseReceiptsService', () => {
       ReceiptFindManyArgs,
     ];
 
-    expect(findManyArgs.where.companyId).toBe(companyId);
+    expect(findManyArgs.where).toMatchObject({
+      companyId,
+      warehouseId: null,
+      storageLocationId: null,
+    });
     expect(findManyArgs.orderBy.receivedAt).toBe('desc');
     expect(findManyArgs).not.toHaveProperty(
       'include.items.include.equipmentAssets',
@@ -2368,6 +2414,8 @@ describe('PurchaseReceiptsService', () => {
     expect(findFirstArgs.where).toEqual({
       id: receiptId,
       companyId,
+      warehouseId: null,
+      storageLocationId: null,
     });
 
     expect(prisma.inventoryMovement.findMany).toHaveBeenCalledWith(
@@ -2452,6 +2500,8 @@ describe('PurchaseReceiptsService', () => {
     expect(receiptFindArgs.where).toEqual({
       id: receiptId,
       companyId,
+      warehouseId: null,
+      storageLocationId: null,
     });
     expect(receiptFindArgs.include?.receivedByUser).toBeDefined();
     expect(receiptFindArgs.include?.purchase.include.supplier).toBe(true);
@@ -2632,6 +2682,8 @@ describe('PurchaseReceiptsService', () => {
         where: {
           id: receiptId,
           companyId,
+          warehouseId: null,
+          storageLocationId: null,
         },
       }),
     );
@@ -2711,6 +2763,8 @@ describe('PurchaseReceiptsService', () => {
     expect(receiptFindManyArgs.where).toEqual({
       companyId,
       purchaseId,
+      warehouseId: null,
+      storageLocationId: null,
     });
 
     expect(receiptFindManyArgs.orderBy.receivedAt).toBe('desc');

@@ -912,3 +912,206 @@ operativa de Advanced Inventory V2.
 
 El cierre administrativo del issue #324 queda sujeto a la
 integración y certificación del registro documental.
+
+
+## INV-V2-08 — Location-Aware Purchase Receipts (#326)
+
+**Fecha del candidato:** 2026-12-14.
+
+**Milestone:** M2 — Inventory Core.
+
+**Estado:** IMPLEMENTED / LOCAL VALIDATION / CI PENDING.
+
+**Clasificación:** C.
+
+**Estimación:** 8 SP.
+
+**Baseline:** a9b2f73a70632b594f5b8e0f675de3f6ee85764b.
+
+### Alcance implementado
+
+- Un destino por recepción: Warehouse y StorageLocation opcional.
+- Sucursal derivada del almacén, sin duplicar branchId.
+- Recepciones QUANTITY con lote, sin lote y caducidad.
+- Recepciones parciales independientes por almacén.
+- Conservación de recepciones históricas sin destino.
+- Rechazo de tracking incompatible en operaciones localizadas.
+- Reutilización del motor físico y proyecciones existentes.
+
+### Persistencia
+
+Migración aditiva:
+
+20261214000100_add_purchase_receipt_location.
+
+PurchaseReceipt incorpora warehouseId y storageLocationId
+nullable, sin defaults ni backfill.
+
+Las relaciones compuestas preservan Company y Warehouse.
+La restricción CHECK impide StorageLocation sin Warehouse.
+
+La identidad del destino es inmutable después del INSERT.
+
+Se conservaron las 65 migraciones históricas y se verificó
+la instalación de las 66 migraciones en PostgreSQL desechable.
+
+### Autorización y protocolo transaccional
+
+Se reutiliza authorizeBranchInTransaction de INV-V2-07.
+
+Los roles ADMIN, MANAGER y WAREHOUSE requieren OPERATE
+sobre los recursos correspondientes, sin bypass ADMIN.
+
+El orden de adquisición es:
+
+1. Company Authority Fence.
+2. Actor y autorización transaccional.
+3. Replay y claim de idempotencia.
+4. Purchase.
+5. Product, InventoryBatch e InventoryPosition.
+
+El destino persistido se verifica durante el replay.
+La recuperación concurrente requiere una nueva transacción
+y autorización vigente.
+
+La ruta pública legacy no devuelve recepciones localizadas.
+
+### Motor físico localizado
+
+El crédito especializado de PurchaseReceipt reconstruye
+su autorización desde la evidencia persistida dentro de
+la transacción de origen.
+
+El permiso se vincula a la transacción, Company, actor,
+destino e identidad del crédito.
+
+Se incorporan operaciones de repositorio específicas para
+crear e incrementar posiciones localizadas.
+
+El motor genérico no adquiere autorización para escribir
+posiciones localizadas.
+
+Recepción, claim, efecto físico, posiciones, movimientos,
+proyecciones y estado de compra conservan atomicidad.
+
+El hash histórico V1 se conserva. La intención localizada
+utiliza una representación versionada del destino.
+
+### Frontend
+
+El selector de destino se comparte entre:
+
+- Listado de Compras.
+- Detalle de compra.
+- Flujo de Recepciones.
+
+La capacidad localizada proviene del servidor.
+
+El backend devuelve enabled=false y un catálogo vacío.
+El frontend permanece fail-closed ante una capacidad
+ausente, inválida o deshabilitada.
+
+Las pruebas con capacidad habilitada utilizan fixtures,
+no constituyen una activación operativa.
+
+El contexto global de sucursal no concede permisos.
+
+### Evidencia local acumulada
+
+| Control | Resultado |
+| --- | --- |
+| API focalizada, pruebas distintas | 80 PASS |
+| Web focalizada, pruebas distintas | 61 PASS |
+| PostgreSQL localizado, ejecución inicial | 12/12 PASS |
+| Total de pruebas distintas | 153 PASS |
+| Migraciones aisladas | 66/66 PASS |
+| Typecheck API productivo | PASS |
+| Typecheck API focalizado | PASS |
+| Typecheck Web | PASS |
+| ESLint focalizado | PASS |
+| Whitespace | PASS |
+| Limpieza del entorno PostgreSQL | PASS |
+| CI del candidato final | PENDING |
+
+La evidencia es acumulada durante la implementación.
+Las ejecuciones repetidas no se contabilizan nuevamente.
+
+Se añadieron 35 pruebas: 10 API, 13 Web y 12 PostgreSQL.
+El resto corresponde a regresión focalizada existente.
+
+### PostgreSQL Integration
+
+| Caso | Validación | Resultado inicial |
+| --- | --- | --- |
+| PG-01 | Barrera activa y rollback | PASS |
+| PG-02 | Crédito sin lote e incremento CAS | PASS |
+| PG-03 | Lote, ubicación e inmutabilidad | PASS |
+| PG-04 | Parciales en almacenes separados | PASS |
+| PG-05 | Replay y cambio de destino | PASS |
+| PG-06 | Revocación de OPERATE | PASS |
+| PG-07 | Ubicación de otro almacén | PASS |
+| PG-08 | Aislamiento multiempresa | PASS |
+| PG-09 | Solicitudes concurrentes | PASS |
+| PG-10 | Rollback posterior al historial | PASS |
+| PG-11 | Rechazo de ASSET localizado | PASS |
+| PG-12 | Rechazo de crédito genérico localizado | PASS |
+
+La ejecución utilizó Docker Rootless, PostgreSQL 16,
+tmpfs, puerto dinámico loopback y credenciales temporales.
+
+La barrera SQL fue retirada exclusivamente durante
+la fase B del contenedor desechable.
+
+El contenedor y su directorio temporal fueron eliminados.
+
+La autoridad PHYSICAL fue fijada por el fixture con
+fence real. No se certifica un cutover operativo completo.
+
+### Correcciones y compatibilidad CI
+
+- CR-01: tipo discriminado de PositionKey.
+- CR-02: referencia al documento de proveedor normalizado.
+- CR-03: integración del modal compartido.
+- CR-04: tipado del matcher de Jest.
+- CR-05: eliminación de aserción de tipo innecesaria.
+
+Se reforzó la autorización del destino persistido
+antes de resolver conflictos de idempotencia.
+
+Se incorporaron dos pruebas unitarias nuevas de replay
+por la ruta legacy; ambas aprobadas.
+
+Los escenarios PG-01 y PG-06 fueron ampliados después
+de la ejecución inicial. La certificación de esas
+variantes queda pendiente del CI del candidato final.
+
+La prueba concurrente acredita un único crédito persistido;
+no fuerza independientemente cada rama de recuperación P2002.
+
+El runner de INV-V2-07 conserva sus 13 escenarios y
+adopta el conjunto de 66 migraciones.
+
+El ensayo histórico pre-S1 utiliza el cliente histórico
+para el replay de recepción sobre su esquema original.
+El cliente actual se verifica sobre el esquema completo.
+
+Se incorpora el runner de INV-V2-08 al workflow de CI.
+
+### Restricciones de activación
+
+- Barrera InventoryPosition_location_activation_check vigente.
+- Sin activación pública del escritor localizado.
+- Sin cambios sobre bases persistentes.
+- Sin backfill ni distribución de stock histórico.
+- Sin despliegue productivo.
+- Sin cambios de dependencias ni lockfiles.
+- Dispatcher legado permanece deshabilitado.
+
+La integración del incremento no autoriza su activación.
+
+La publicación del PR, CI del candidato, revisión humana
+y aprobación de merge constituyen gates pendientes.
+
+Los consumidores de inventario, lecturas indirectas,
+salidas y transición de stock requieren los siguientes
+incrementos antes de habilitar inventario localizado.

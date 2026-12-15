@@ -369,6 +369,7 @@ export default function Purchase360Page() {
   const {
     purchaseToReceive,
     receiptAuthority,
+  receiptDestination,
     receiptAuthorityError,
     retryReceiptAuthority,
     receiptFormItems,
@@ -837,6 +838,7 @@ export default function Purchase360Page() {
         isOpen={purchaseToReceive !== null || createdReceipt !== null}
         purchase={purchaseToReceive}
         receiptAuthority={receiptAuthority}
+        destination={receiptDestination}
         receiptAuthorityError={receiptAuthorityError}
         onRetryAuthority={retryReceiptAuthority}
         items={receiptFormItems}

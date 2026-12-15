@@ -15,6 +15,14 @@ export class CreatePurchaseReceiptDto {
   @IsUUID()
   purchaseId!: string;
 
+  @IsOptional()
+  @IsUUID()
+  warehouseId?: string | null;
+
+  @IsOptional()
+  @IsUUID()
+  storageLocationId?: string | null;
+
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })

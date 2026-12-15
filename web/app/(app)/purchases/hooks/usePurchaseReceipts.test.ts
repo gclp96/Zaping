@@ -174,6 +174,266 @@ describe('usePurchaseReceipts', () => {
     cleanup();
   });
 
+  describe('INV-V2-08 localized receipt destination', () => {
+    const warehouseA = {
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'Almacen A',
+      locations: [{
+        id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        name: 'Estante A',
+      }],
+    };
+
+    const warehouseB = {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      name: 'Almacen B',
+      locations: [],
+    };
+
+    const capability = {
+      enabled: true,
+      warehouses: [warehouseA, warehouseB],
+    };
+
+    beforeEach(() => {
+      vi.mocked(api.get).mockResolvedValue({
+        data: {
+          authority: 'PHYSICAL',
+          localizedReceipt: capability,
+        },
+      } as never);
+
+      vi.mocked(api.post).mockResolvedValue({
+        data: {
+          id: 'localized-receipt',
+          folio: 'REC-V2',
+        },
+      } as never);
+    });
+
+    it.each([
+      undefined,
+      { enabled: false, warehouses: [warehouseA] },
+      { enabled: true, warehouses: null },
+      { enabled: true, warehouses: [{ id: 'invalid' }] },
+    ])('fails closed for unavailable capability: %j', async (value) => {
+      vi.mocked(api.get).mockResolvedValue({
+        data: {
+          authority: 'PHYSICAL',
+          localizedReceipt: value,
+        },
+      } as never);
+
+      const { result } = setupHook([]);
+
+      await act(async () => {
+        result.current.openReceiptModal(purchase);
+      });
+
+      act(() => {
+        result.current.receiptDestination.onWarehouseChange(
+          warehouseA.id,
+        );
+      });
+
+      expect(result.current.receiptDestination.capability).toEqual({
+        enabled: false,
+        warehouses: [],
+      });
+
+      expect(result.current.receiptDestination.warehouseId).toBe('');
+    });
+
+    it.each([false, true])(
+      'sends the authorized destination with location=%s',
+      async (withLocation) => {
+        const { result } = setupHook([]);
+
+        await act(async () => {
+          result.current.openReceiptModal(purchase);
+        });
+
+        act(() => {
+          result.current.receiptDestination.onWarehouseChange(
+            warehouseA.id,
+          );
+          result.current.handleReceiptItemChange(
+            'purchase-item-1',
+            'quantityReceived',
+            '2',
+          );
+        });
+
+        if (withLocation) {
+          act(() => {
+            result.current.receiptDestination.onStorageLocationChange(
+              warehouseA.locations[0].id,
+            );
+          });
+        }
+
+        await act(async () => {
+          await result.current.handleCreateReceipt();
+        });
+
+        expect(api.post).toHaveBeenCalledTimes(1);
+
+        expect(api.post).toHaveBeenCalledWith(
+          '/purchase-receipts',
+          expect.objectContaining({
+            purchaseId: purchase.id,
+            warehouseId: warehouseA.id,
+            storageLocationId: withLocation
+              ? warehouseA.locations[0].id
+              : undefined,
+            items: [
+              expect.objectContaining({
+                purchaseItemId: 'purchase-item-1',
+                quantityReceived: 2,
+              }),
+            ],
+          }),
+          {
+            headers: {
+              'Idempotency-Key': firstIdempotencyKey,
+            },
+          },
+        );
+
+        expect(result.current.receiptDestination.warehouseId).toBe('');
+        expect(result.current.receiptDestination.storageLocationId).toBe('');
+      },
+    );
+
+    it('clears storage when changing warehouse and rejects foreign storage', async () => {
+      const { result } = setupHook([]);
+
+      await act(async () => {
+        result.current.openReceiptModal(purchase);
+      });
+
+      act(() => {
+        result.current.receiptDestination.onWarehouseChange(
+          warehouseA.id,
+        );
+      });
+
+      act(() => {
+        result.current.receiptDestination.onStorageLocationChange(
+          warehouseA.locations[0].id,
+        );
+      });
+
+      expect(result.current.receiptDestination.storageLocationId)
+        .toBe(warehouseA.locations[0].id);
+
+      act(() => {
+        result.current.receiptDestination.onWarehouseChange(
+          warehouseB.id,
+        );
+      });
+
+      act(() => {
+        result.current.receiptDestination.onStorageLocationChange(
+          warehouseA.locations[0].id,
+        );
+      });
+
+      expect(result.current.receiptDestination.warehouseId)
+        .toBe(warehouseB.id);
+      expect(result.current.receiptDestination.storageLocationId).toBe('');
+    });
+
+    it('blocks submission after capability revocation without legacy fallback', async () => {
+      const { result } = setupHook([]);
+
+      await act(async () => {
+        result.current.openReceiptModal(purchase);
+      });
+
+      act(() => {
+        result.current.receiptDestination.onWarehouseChange(
+          warehouseA.id,
+        );
+
+        result.current.handleReceiptItemChange(
+          'purchase-item-1',
+          'quantityReceived',
+          '2',
+        );
+      });
+
+      vi.mocked(api.get).mockResolvedValue({
+        data: {
+          authority: 'PHYSICAL',
+          localizedReceipt: {
+            enabled: false,
+            warehouses: [],
+          },
+        },
+      } as never);
+
+      await act(async () => {
+        result.current.retryReceiptAuthority();
+      });
+
+      await act(async () => {
+        await result.current.handleCreateReceipt();
+      });
+
+      expect(api.post).not.toHaveBeenCalled();
+
+      expect(result.current.receiptDestination.warehouseId)
+        .toBe(warehouseA.id);
+
+      expect(result.current.receiptFormError)
+        .toContain('ya no está autorizado');
+    });
+
+    it.each(['ASSET', 'SERIALIZED'] as const)(
+      'rejects localized %s before POST',
+      async (inventoryTracking) => {
+        const current: Purchase = {
+          ...purchase,
+          items: [{
+            ...purchase.items[0],
+            product: {
+              ...purchase.items[0].product,
+              inventoryTracking,
+            },
+          }],
+        };
+
+        const { result } = setupHook([]);
+
+        await act(async () => {
+          result.current.openReceiptModal(current);
+        });
+
+        act(() => {
+          result.current.receiptDestination.onWarehouseChange(
+            warehouseA.id,
+          );
+
+          result.current.handleReceiptItemChange(
+            'purchase-item-1',
+            'quantityReceived',
+            '2',
+          );
+        });
+
+        await act(async () => {
+          await result.current.handleCreateReceipt();
+        });
+
+        expect(api.post).not.toHaveBeenCalled();
+
+        expect(result.current.receiptFormError)
+          .toContain('solo admiten productos por cantidad');
+      },
+    );
+  });
+
   it('no abre la recepción si el historial no está disponible', async () => {
     const { result } = setupHook([], false);
 

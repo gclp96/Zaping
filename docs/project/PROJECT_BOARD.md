@@ -17,6 +17,7 @@ con divergencia 0/0 al cierre técnico de INV-V2-07.
 | M2 | INV-V2-05 — Location-Aware Contracts | — | #318 | DONE |
 | M2 | INV-V2-06 — Legacy Location Readiness & Reconciliation | #319 | #320 | DONE / MERGED / QA CI PASS |
 | M2 | INV-V2-07 — Transactional Branch Authorization | #324 | #322 / #323 | TECHNICALLY COMPLETE / MERGED / CI PASS |
+| M2 | INV-V2-08 — Location-Aware Purchase Receipts | #326 | PENDING | IMPLEMENTED / CI PENDING |
 
 ### Delivery record — INV-V2-04
 
@@ -110,6 +111,39 @@ Los escritores operativos todavía no consumen este contrato.
 El inventario localizado permanece deshabilitado.
 
 [Contrato y evidencia de cierre](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-07--transactional-branch-authorization-324)
+
+### Delivery record — INV-V2-08
+
+**Estado:** IMPLEMENTED / LOCAL VALIDATION / CI PENDING.
+
+**Fecha del candidato:** 2026-12-14.
+
+| Indicador | Resultado |
+| --- | --- |
+| Issue | #326 |
+| Clasificación | C |
+| Estimación | 8 SP |
+| API focalizada | 80 PASS |
+| Web focalizada | 61 PASS |
+| PostgreSQL inicial | 12/12 PASS |
+| Pruebas distintas acumuladas | 153 PASS |
+| Migraciones verificadas | 66/66 PASS |
+| Typecheck y lint focalizado | PASS |
+| CI final | PENDING |
+| PR | PENDING |
+| Activación operativa | BLOCKED |
+
+El incremento incorpora 35 pruebas nuevas.
+
+La evidencia local es acumulada. Las variantes finales
+de PG-01 y PG-06 requieren certificación en CI.
+
+Los 8 SP no se contabilizan todavía como entregados.
+
+[Contrato y evidencia del candidato](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-08--location-aware-purchase-receipts-326)
+
+Siguiente incremento previsto: INV-V2-09 — Location-Aware
+Inventory Outbound, sujeto al cierre de INV-V2-08.
 
 **M2 permanece IN PROGRESS.** Los incrementos INV-V2-04,
 INV-V2-05 e INV-V2-06 suman 18 SP entregados.

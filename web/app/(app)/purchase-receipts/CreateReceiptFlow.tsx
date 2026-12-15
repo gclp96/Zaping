@@ -239,6 +239,7 @@ export default function CreateReceiptFlow({ enabled, onReceiptCreated }: {
       <PurchaseReceiptModal
         isOpen={enabled && open && (captureReady || receipt.createdReceipt !== null)}
         purchase={receipt.purchaseToReceive} receiptAuthority={receipt.receiptAuthority}
+        destination={receipt.receiptDestination}
         receiptAuthorityError={receipt.receiptAuthorityError} onRetryAuthority={receipt.retryReceiptAuthority}
         items={receipt.receiptFormItems} notes={receipt.receiptNotes}
         supplierDocumentType={receipt.supplierDocumentType} supplierDocumentNumber={receipt.supplierDocumentNumber}

@@ -25,6 +25,107 @@ function createDto(
 }
 
 describe('createPurchaseReceiptRequestHash', () => {
+  const warehouseId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const storageLocationId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+  it('preserves the historical V1 golden hash', () => {
+    expect(createPurchaseReceiptRequestHash(createDto())).toBe(
+      '2939166546340c53ff029a0e01b70cbb05a75f150f4ceb73791e902433bf2498',
+    );
+  });
+
+  it('preserves V1 when both destination fields are null', () => {
+    expect(
+      createPurchaseReceiptRequestHash(
+        createDto({
+          warehouseId: null,
+          storageLocationId: null,
+        }),
+      ),
+    ).toBe(createPurchaseReceiptRequestHash(createDto()));
+  });
+
+  it('separates localized V2 from legacy V1', () => {
+    expect(
+      createPurchaseReceiptRequestHash(
+        createDto({
+          warehouseId,
+        }),
+      ),
+    ).not.toBe(createPurchaseReceiptRequestHash(createDto()));
+  });
+
+  it('includes warehouse identity in V2', () => {
+    expect(
+      createPurchaseReceiptRequestHash(
+        createDto({
+          warehouseId,
+        }),
+      ),
+    ).not.toBe(
+      createPurchaseReceiptRequestHash(
+        createDto({
+          warehouseId: storageLocationId,
+        }),
+      ),
+    );
+  });
+
+  it('includes storage location identity in V2', () => {
+    expect(
+      createPurchaseReceiptRequestHash(
+        createDto({
+          warehouseId,
+          storageLocationId,
+        }),
+      ),
+    ).not.toBe(
+      createPurchaseReceiptRequestHash(
+        createDto({
+          warehouseId,
+        }),
+      ),
+    );
+  });
+
+  it('canonicalizes destination UUIDs', () => {
+    expect(
+      createPurchaseReceiptRequestHash(
+        createDto({
+          warehouseId: warehouseId.toUpperCase(),
+          storageLocationId: storageLocationId.toUpperCase(),
+        }),
+      ),
+    ).toBe(
+      createPurchaseReceiptRequestHash(
+        createDto({
+          warehouseId,
+          storageLocationId,
+        }),
+      ),
+    );
+  });
+
+  it('rejects storage location without warehouse', () => {
+    expect(() =>
+      createPurchaseReceiptRequestHash(
+        createDto({
+          storageLocationId,
+        }),
+      ),
+    ).toThrow();
+  });
+
+  it('rejects invalid warehouse identity', () => {
+    expect(() =>
+      createPurchaseReceiptRequestHash(
+        createDto({
+          warehouseId: 'invalid',
+        }),
+      ),
+    ).toThrow();
+  });
+
   it('genera el mismo hash para el mismo payload', () => {
     expect(createPurchaseReceiptRequestHash(createDto())).toBe(
       createPurchaseReceiptRequestHash(createDto()),

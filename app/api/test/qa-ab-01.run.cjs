@@ -890,9 +890,12 @@ async function main() {
         PurchaseReceiptsService,
       } = require('../dist/src/purchases-receipts/purchases-receipts.service');
       const authority = {
-        run: (_c, action) => db.$transaction((tx) => action(tx, 'PHYSICAL')),
+        // This rehearsal deliberately stops at S1.
+        // Use the historical client for its original receipt schema.
+        // The current client is covered by INV-V2-08 full-schema tests.
+        run: (_c, action) => old.$transaction((tx) => action(tx, 'PHYSICAL')),
       };
-      const service = new PurchaseReceiptsService(db, {}, authority, {});
+      const service = new PurchaseReceiptsService(old, {}, authority, {});
       const result = await service.create(companyId, actorId, 'qa-ab-v1', dto);
       assert.equal(result.id, receipt.id);
       assert.deepEqual(await snapshot(db, companyId), before);

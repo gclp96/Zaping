@@ -282,9 +282,18 @@ jobs:
           unset DOCKER_HOST DOCKER_CONTEXT
           test "$(docker context show)" = rootless
           node --check test/helpers/transactional-branch-authorization-postgres-runner.cjs
-          # This certifies the unchanged baseline schema and exactly 65 existing
-          # migrations. Future migration compatibility requires explicit review.
+          # Preserve the 13 authorization scenarios on the approved
+          # 65 historical migrations plus the additive receipt migration.
           node test/helpers/transactional-branch-authorization-postgres-runner.cjs --run-isolated
+
+      - name: Verify localized purchase receipts on disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DOCKER_HOST DOCKER_CONTEXT
+          test "$(docker context show)" = rootless
+          node --check test/helpers/purchase-receipt-location-postgres-runner.cjs
+          node test/helpers/purchase-receipt-location-postgres-runner.cjs --run-isolated
 
   api:
     name: API

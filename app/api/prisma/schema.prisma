@@ -504,6 +504,8 @@ model PurchaseReceipt {
   id         String   @id @default(uuid())
   companyId  String
   purchaseId String
+  warehouseId       String?
+  storageLocationId String?
   folio      String
   receivedAt DateTime @default(now())
   receivedBy             String?
@@ -522,6 +524,9 @@ model PurchaseReceipt {
   supplierDocumentAllocations PurchaseReceiptDocument[]
   supplierDocumentApprovals PurchaseReceiptReconciliationApproval[]
   documentLinks PurchaseReceiptSupplierDocumentLink[]
+
+  warehouse Warehouse? @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  storageLocation StorageLocation? @relation(fields: [storageLocationId, companyId, warehouseId], references: [id, companyId, warehouseId], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique([id, companyId])
   @@unique([id, companyId, purchaseId])
@@ -2253,6 +2258,7 @@ model Warehouse {
   branch             Branch              @relation(fields: [branchId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
   locations          StorageLocation[]
   inventoryPositions InventoryPosition[]
+  purchaseReceipts PurchaseReceipt[]
 
   @@unique([id, companyId])
   @@unique([companyId, branchId, code])
@@ -2267,6 +2273,7 @@ model StorageLocation {
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   inventoryPositions InventoryPosition[]
+  purchaseReceipts PurchaseReceipt[]
 
   warehouse Warehouse @relation(fields: [warehouseId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
 

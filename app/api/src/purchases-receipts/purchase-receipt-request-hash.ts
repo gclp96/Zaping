@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { CreatePurchaseReceiptDto } from './dto/create-purchase-receipt.dto';
+import { normalizeReceiptDestination } from './purchase-receipt-location';
 
 function normalizeOptionalText(value: string | undefined): string | null {
   const normalizedValue = value?.trim();
@@ -44,7 +45,15 @@ export function createPurchaseReceiptRequestHash(
       }),
   };
 
-  return createHash('sha256')
-    .update(JSON.stringify(canonicalRequest))
-    .digest('hex');
+  const destination = normalizeReceiptDestination(dto);
+
+  const payload = destination
+    ? {
+        version: 2,
+        destination: [destination.warehouseId, destination.storageLocationId],
+        ...canonicalRequest,
+      }
+    : canonicalRequest;
+
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
