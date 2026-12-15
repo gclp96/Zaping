@@ -42,7 +42,30 @@ export class SalesService {
   }
 
   async create(companyId: string, dto: CreateSaleDto) {
-    const customer = await this.prisma.customer.findFirst({
+    return this.createDraft(companyId, dto);
+  }
+
+  createLocalizedDraft(
+    companyId: string,
+    actorId: string,
+    warehouseId: string,
+    dto: CreateSaleDto,
+  ) {
+    return this.physical
+      .withLocalizedDraftAuthority(companyId, actorId, warehouseId, (tx) =>
+        this.createDraft(companyId, dto, tx),
+      )
+      .catch(inventoryWriterError);
+  }
+
+  private async createDraft(
+    companyId: string,
+    dto: CreateSaleDto,
+    authorizedTx?: Prisma.TransactionClient,
+  ) {
+    const db = authorizedTx ?? this.prisma;
+
+    const customer = await db.customer.findFirst({
       where: {
         id: dto.customerId,
         companyId,
@@ -102,7 +125,7 @@ export class SalesService {
 
     let subtotal = 0;
 
-    const products = await this.prisma.product.findMany({
+    const products = await db.product.findMany({
       where: {
         id: {
           in: Array.from(productIds),
@@ -132,7 +155,12 @@ export class SalesService {
         );
       }
 
-      this.validateGenericSalesProductEligibility(product);
+      if (
+        !authorizedTx ||
+        product.inventoryTracking !== ProductInventoryTracking.QUANTITY
+      ) {
+        this.validateGenericSalesProductEligibility(product);
+      }
 
       /*
        * En venta manual el backend utiliza
@@ -154,7 +182,7 @@ export class SalesService {
 
     const total = roundMoney(subtotal + iva);
 
-    return this.prisma.$transaction(async (tx) => {
+    const persist = async (tx: Prisma.TransactionClient) => {
       const folio = await this.salesFolioService.allocateNextAvailableFolio(
         tx,
         companyId,
@@ -182,7 +210,11 @@ export class SalesService {
           items: true,
         },
       });
-    });
+    };
+
+    return authorizedTx
+      ? persist(authorizedTx)
+      : this.prisma.$transaction(persist);
   }
 
   async findOne(companyId: string, saleId: string) {

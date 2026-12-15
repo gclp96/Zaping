@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
+  LocalizedOutboundContext,
+  requireLocalizedOutboundDebit,
+} from './localized-outbound-evidence';
+import {
   PurchaseReceiptCreditContext,
   requireLocalizedReceiptCredit,
 } from './purchase-receipt-credit.authorization';
@@ -233,6 +237,42 @@ export class PhysicalInventoryRepository {
     requireLocalizedReceiptCredit(tx, context, position.companyId, key, delta);
 
     return this.updatePosition(tx, position, delta);
+  }
+
+  mutateLocalizedOutboundPosition(
+    tx: Prisma.TransactionClient,
+    position: InventoryPosition,
+    delta: number,
+    context: LocalizedOutboundContext,
+  ): Promise<Prisma.BatchPayload> {
+    requireLocalizedOutboundDebit(tx, context, position, delta);
+
+    return tx.inventoryPosition.updateMany({
+      where: {
+        id: position.id,
+        companyId: position.companyId,
+        productId: position.productId,
+        inventoryBatchId: position.inventoryBatchId,
+        warehouseId: position.warehouseId,
+        storageLocationId: position.storageLocationId,
+        expirationDate: position.expirationDate,
+        state: 'AVAILABLE',
+        contextType: null,
+        contextId: null,
+        revision: position.revision,
+        quantity: {
+          gte: -delta,
+        },
+      },
+      data: {
+        quantity: {
+          increment: delta,
+        },
+        revision: {
+          increment: 1,
+        },
+      },
+    });
   }
 
   private updatePosition(

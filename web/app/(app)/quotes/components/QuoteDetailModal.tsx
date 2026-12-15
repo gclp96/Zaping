@@ -1,4 +1,5 @@
 import StatusBadge from '@/app/components/business/StatusBadge';
+import LocalizedOutboundPreparation from '@/app/components/business/inventory/LocalizedOutboundPreparation';
 
 import Button from '@/app/components/ui/Button';
 import Modal from '@/app/components/ui/Modal';
@@ -291,6 +292,18 @@ export default function QuoteDetailModal({
             venta. No puede volver a convertirse.
           </div>
         ) : null}
+
+        {quote.status === 'CONFIRMED' &&
+          !quote.convertedToSale && (
+            <LocalizedOutboundPreparation
+              requirements={quote.items.map(
+                (item) => ({
+                  productId: item.productId,
+                  quantity: item.quantity,
+                }),
+              )}
+            />
+          )}
 
         {actionError ? (
           <div

@@ -1,4 +1,5 @@
 import StatusBadge from '@/app/components/business/StatusBadge';
+import LocalizedOutboundPreparation from '@/app/components/business/inventory/LocalizedOutboundPreparation';
 import Button from '@/app/components/ui/Button';
 import Loading from '@/app/components/ui/Loading';
 import Modal from '@/app/components/ui/Modal';
@@ -217,6 +218,17 @@ export default function SaleDetailModal({
               <span>{formatMoney(sale.total)}</span>
             </div>
           </section>
+
+          {sale.status === 'DRAFT' && (
+            <LocalizedOutboundPreparation
+              requirements={sale.items.map(
+                (item) => ({
+                  productId: item.productId,
+                  quantity: item.quantity,
+                }),
+              )}
+            />
+          )}
 
           {actionError ? (
             <div

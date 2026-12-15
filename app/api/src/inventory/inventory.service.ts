@@ -6,6 +6,7 @@ import {
 import {
   ManualPhysicalInventoryService,
   ManualPhysicalInput,
+  LocalizedManualOutboundInput,
 } from './physical/manual-physical-inventory.service';
 import {
   Injectable,
@@ -137,12 +138,35 @@ export class InventoryService {
     });
   }
 
-  async createPhysicalMovement(input: ManualPhysicalInput) {
+  createPhysicalMovement(input: ManualPhysicalInput) {
+    return this.runPhysicalMovement(input.companyId, (tx) =>
+      this.manual.execute(tx, input),
+    );
+  }
+
+  createLocalizedPhysicalOutbound(input: LocalizedManualOutboundInput) {
+    return this.runPhysicalMovement(
+      input.companyId,
+      (tx) => this.manual.executeLocalizedOutbound(tx, input),
+      true,
+    );
+  }
+
+  private async runPhysicalMovement<T>(
+    companyId: string,
+    action: (tx: Prisma.TransactionClient) => Promise<T>,
+    localized = false,
+  ): Promise<T> {
     const execute = () =>
-      this.authority.run(input.companyId, async (tx, authority) => {
+      this.authority.run(companyId, async (tx, authority) => {
         if (authority !== 'PHYSICAL')
-          throw new InventoryAuthorityError('LEGACY_AUTHORITY_REQUIRED');
-        return this.manual.execute(tx, input);
+          throw new InventoryAuthorityError(
+            localized
+              ? 'PHYSICAL_AUTHORITY_REQUIRED'
+              : 'LEGACY_AUTHORITY_REQUIRED',
+          );
+
+        return action(tx);
       });
     try {
       return await execute();
@@ -179,6 +203,8 @@ export class InventoryService {
         JOIN "Product" p ON p.id=pos."productId" AND p."companyId"=pos."companyId"
         LEFT JOIN "InventoryBatch" b ON b.id=pos."inventoryBatchId" AND b."companyId"=pos."companyId" AND b."productId"=pos."productId"
         WHERE pos."companyId"=${companyId} AND pos."productId"=${productId}
+          AND pos."warehouseId" IS NULL
+          AND pos."storageLocationId" IS NULL
         ORDER BY pos.id
       `);
     });

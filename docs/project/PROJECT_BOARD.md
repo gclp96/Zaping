@@ -1,12 +1,18 @@
 Project Board — Zaping
 
-## Snapshot — Advanced Inventory V2 (2026-12-14)
+## Snapshot — Advanced Inventory V2 (2026-12-15)
 
 **M1 COMPLETE / M2 IN PROGRESS.**
 
-`main`, `qa/integration` y `feat/inventory-v2` sincronizadas en
+Ultimo checkpoint de sincronizacion de las tres ramas:
 `705370154383d33192596de6361bae779ec4ac6c`,
-con divergencia 0/0 al cierre técnico de INV-V2-07.
+al cierre tecnico de INV-V2-07.
+
+INV-V2-08 fue integrado posteriormente en
+`feat/inventory-v2`. INV-V2-09 se desarrolla sobre
+`19f6f0fa2b3769313c7ce33668003e63cb51a6c3`.
+
+No se registra una nueva sincronizacion de main y QA.
 
 | Milestone | Work item | Issue | PR | Estado |
 | --- | --- | --- | --- | --- |
@@ -17,7 +23,8 @@ con divergencia 0/0 al cierre técnico de INV-V2-07.
 | M2 | INV-V2-05 — Location-Aware Contracts | — | #318 | DONE |
 | M2 | INV-V2-06 — Legacy Location Readiness & Reconciliation | #319 | #320 | DONE / MERGED / QA CI PASS |
 | M2 | INV-V2-07 — Transactional Branch Authorization | #324 | #322 / #323 | TECHNICALLY COMPLETE / MERGED / CI PASS |
-| M2 | INV-V2-08 — Location-Aware Purchase Receipts | #326 | PENDING | IMPLEMENTED / CI PENDING |
+| M2 | INV-V2-08 — Location-Aware Purchase Receipts | #326 | #327 | MERGED INTO INVENTORY V2 / CI PASS / ADMIN PENDING |
+| M2 | INV-V2-09 — Location-Aware Inventory Outbound | #328 | PENDING | IMPLEMENTED / LOCAL PG PASS / CI PENDING |
 
 ### Delivery record — INV-V2-04
 
@@ -142,8 +149,52 @@ Los 8 SP no se contabilizan todavía como entregados.
 
 [Contrato y evidencia del candidato](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-08--location-aware-purchase-receipts-326)
 
-Siguiente incremento previsto: INV-V2-09 — Location-Aware
-Inventory Outbound, sujeto al cierre de INV-V2-08.
+Checkpoint posterior: PR #327 integrado en
+feat/inventory-v2. Merge
+`19f6f0fa2b3769313c7ce33668003e63cb51a6c3`.
+CI de integracion 49450298612: PASS.
+
+El cierre administrativo de #326 y la sincronizacion
+de ramas centrales permanecen pendientes.
+
+### Delivery record — INV-V2-09
+
+**Estado:** IMPLEMENTED / LOCAL CERTIFICATION PASS /
+PR AND CI PENDING.
+
+**Fecha del candidato:** 2026-12-15.
+
+| Indicador | Resultado |
+| --- | --- |
+| Issue | #328 |
+| Clasificacion | C |
+| Estimacion preliminar | 8 SP |
+| API focalizada | 56/56 PASS |
+| Web nuevas pruebas | 24/24 PASS |
+| Web regresiones | 77/77 PASS |
+| PostgreSQL real | 12/12 PASS |
+| Total distinto acumulado | 169/169 PASS |
+| Nuevas pruebas | 92 |
+| Migraciones verificadas | 66/66 PASS |
+| Migraciones nuevas | 0 |
+| Typecheck y ESLint focalizado | PASS |
+| PR | PENDING |
+| CI remoto | PENDING |
+| Merge | NOT AUTHORIZED |
+| Activacion operativa | BLOCKED |
+
+Salidas manuales y comerciales localizadas con
+autorizacion transaccional, idempotencia V2,
+control de revision, proyecciones e historial atomico.
+
+Los 8 SP preliminares no se contabilizan todavia
+como entregados.
+
+[Contrato y evidencia del candidato](../modules/erp/ADVANCED_INVENTORY.md#inv-v2-09--location-aware-inventory-outbound-328)
+
+Siguiente incremento previsto: INV-V2-10 —
+Location-Aware Inventory Read Models y Frontend
+Preview Milestone, sujeto a la integracion de INV-V2-09.
 
 **M2 permanece IN PROGRESS.** Los incrementos INV-V2-04,
 INV-V2-05 e INV-V2-06 suman 18 SP entregados.
