@@ -98,6 +98,174 @@ export class InventoryCompatibilityHistoryService {
     }
   }
 
+  async writeLocalizedSale(
+    tx: Prisma.TransactionClient,
+    result: PhysicalResult,
+    items: {
+      productId: string;
+      quantity: number;
+    }[],
+    notes: string,
+  ) {
+    requireTransaction(tx);
+
+    const mismatch = 'SALE_PHYSICAL_EFFECT_MISMATCH' as const;
+    const effect = result.effect;
+
+    requirePhysical(
+      !result.replay &&
+        effect.kind === 'DEFINITIVE_OUT' &&
+        effect.originType === 'SALE' &&
+        effect.originOperation === 'CONFIRM',
+      mismatch,
+    );
+
+    const facts = await tx.inventoryPhysicalEffectLine.findMany({
+      where: {
+        companyId: effect.companyId,
+        effectId: effect.id,
+      },
+      include: { position: true },
+      orderBy: { sequence: 'asc' },
+    });
+
+    requirePhysical(
+      facts.length > 0 && facts.length === effect.lineCount,
+      mismatch,
+    );
+
+    const warehouseId = facts[0].position.warehouseId;
+    requirePhysical(warehouseId, mismatch);
+
+    const totals = new Map<string, number>();
+
+    const groups = new Map<
+      string,
+      {
+        productId: string;
+        batchId: string | null;
+        quantity: number;
+      }
+    >();
+
+    for (const [index, fact] of facts.entries()) {
+      const position = fact.position;
+
+      requirePhysical(
+        fact.companyId === effect.companyId &&
+          fact.effectId === effect.id &&
+          fact.positionId === position.id &&
+          position.companyId === effect.companyId &&
+          position.state === 'AVAILABLE' &&
+          position.warehouseId === warehouseId &&
+          position.contextType === null &&
+          position.contextId === null &&
+          fact.sequence === index + 1 &&
+          Number.isInteger(fact.delta) &&
+          fact.delta < 0 &&
+          fact.quantityAfter === fact.quantityBefore + fact.delta &&
+          fact.quantityAfter >= 0 &&
+          fact.revisionAfter === fact.revisionBefore + 1,
+        mismatch,
+      );
+
+      const quantity = -fact.delta;
+
+      totals.set(
+        position.productId,
+        (totals.get(position.productId) ?? 0) + quantity,
+      );
+
+      const key = JSON.stringify([
+        position.productId,
+        position.inventoryBatchId,
+      ]);
+
+      const previous = groups.get(key);
+
+      groups.set(key, {
+        productId: position.productId,
+        batchId: position.inventoryBatchId,
+        quantity: (previous?.quantity ?? 0) + quantity,
+      });
+    }
+
+    requirePhysical(
+      items.length > 0 &&
+        new Set(items.map((item) => item.productId)).size === items.length &&
+        totals.size === items.length &&
+        items.every(
+          (item) =>
+            Number.isInteger(item.quantity) &&
+            item.quantity > 0 &&
+            totals.get(item.productId) === item.quantity,
+        ),
+      mismatch,
+    );
+
+    // Product locks are retained by the physical writer.
+    // Read post-projection stock and the existing sale cost basis.
+    const products = await tx.product.findMany({
+      where: {
+        companyId: effect.companyId,
+        id: { in: [...totals.keys()] },
+      },
+      select: {
+        id: true,
+        stock: true,
+        cost: true,
+      },
+    });
+
+    requirePhysical(products.length === totals.size, mismatch);
+
+    const byId = new Map(products.map((product) => [product.id, product]));
+
+    const balances = new Map(
+      products.map((product) => [
+        product.id,
+        product.stock + totals.get(product.id)!,
+      ]),
+    );
+
+    const rows = [...groups.entries()].sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    );
+
+    for (const [, row] of rows) {
+      const product = byId.get(row.productId);
+      const before = balances.get(row.productId);
+
+      requirePhysical(product && before !== undefined, mismatch);
+
+      const balance = before - row.quantity;
+      requirePhysical(balance >= 0, mismatch);
+
+      await tx.inventoryMovement.create({
+        data: {
+          companyId: effect.companyId,
+          productId: row.productId,
+          batchId: row.batchId,
+          movementType: 'OUT',
+          quantity: row.quantity,
+          balance,
+          unitCost: product.cost,
+          referenceType: 'SALE',
+          referenceId: effect.originId,
+          createdBy: effect.actorId,
+          notes,
+        },
+      });
+
+      balances.set(row.productId, balance);
+    }
+
+    requirePhysical(
+      products.every((product) => balances.get(product.id) === product.stock),
+      mismatch,
+    );
+  }
+
   async write(
     tx: Prisma.TransactionClient,
     result: PhysicalResult,

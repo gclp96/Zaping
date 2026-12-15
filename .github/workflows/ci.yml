@@ -295,6 +295,15 @@ jobs:
           node --check test/helpers/purchase-receipt-location-postgres-runner.cjs
           node test/helpers/purchase-receipt-location-postgres-runner.cjs --run-isolated
 
+      - name: Verify localized inventory outbound on disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DOCKER_HOST DOCKER_CONTEXT
+          test "$(docker context show)" = rootless
+          node --check test/helpers/localized-outbound-postgres-runner.cjs
+          node test/helpers/localized-outbound-postgres-runner.cjs --run-isolated
+
   api:
     name: API
     runs-on: ubuntu-latest

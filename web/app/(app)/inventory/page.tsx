@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 
 import { useAuthenticatedSession } from '@/app/auth-session';
 import StatusBadge from '@/app/components/business/StatusBadge';
+import LocalizedOutboundPreparation from '@/app/components/business/inventory/LocalizedOutboundPreparation';
 import Button from '@/app/components/ui/Button';
 import DataTable, {
   DataTableToolbar,
@@ -754,6 +755,14 @@ function InventoryPageContent() {
           >
             {renderInventoryView()}
           </Section>
+
+          {canViewMovements &&
+            !inventoryLoading &&
+            !inventoryError && (
+              <div className="mt-4">
+                <LocalizedOutboundPreparation />
+              </div>
+            )}
         </div>
       ) : (
         <div

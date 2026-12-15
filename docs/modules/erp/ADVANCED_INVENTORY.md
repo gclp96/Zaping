@@ -1115,3 +1115,189 @@ y aprobación de merge constituyen gates pendientes.
 Los consumidores de inventario, lecturas indirectas,
 salidas y transición de stock requieren los siguientes
 incrementos antes de habilitar inventario localizado.
+
+## INV-V2-09 — Location-Aware Inventory Outbound (#328)
+
+### Estado del incremento
+
+- Fecha del candidato: 2026-12-15.
+- Milestone: M2.
+- Prioridad: P0.
+- Clasificacion: C.
+- Estimacion preliminar: 8 SP.
+- Estado: IMPLEMENTED / LOCAL CERTIFICATION PASS.
+- PR y CI remoto: PENDING.
+- Merge y activacion operativa: NOT AUTHORIZED.
+
+Baseline de implementacion:
+
+`19f6f0fa2b3769313c7ce33668003e63cb51a6c3`
+
+### Contrato implementado
+
+Se incorporan salidas definitivas localizadas mediante:
+
+- Confirmacion interna de ventas.
+- Conversion interna de cotizaciones.
+- Salidas manuales con motivo obligatorio.
+
+Cada operacion requiere un almacen explicito y fuentes
+fisicas identificadas por posicion, cantidad y revision.
+
+Se permite distribuir una operacion entre varios lotes
+y ubicaciones del mismo almacen.
+
+No se permite mezclar inventario legacy y localizado,
+seleccionar automaticamente otro almacen ni aplicar
+fallback silencioso.
+
+No se incorporan transferencias, FEFO automatico,
+devoluciones, ajustes localizados de conteo ni activos.
+
+### Seguridad y persistencia
+
+- Aislamiento multiempresa.
+- RBAC y autorizacion transaccional por sucursal.
+- Permiso OPERATE obligatorio, incluso para ADMIN.
+- Revalidacion de autorizacion en replay.
+- Seleccion explicita y compare-and-swap de revision.
+- Rechazo de stock insuficiente y revisiones obsoletas.
+- Hash localizado V2 separado del contrato legacy V1.
+- Evidencia persistida mediante PhysicalEffect y Lines.
+- Identidad manual vinculada al claim de idempotencia.
+- Proyecciones de Product e InventoryBatch atomicas.
+- Historial compatible con InventoryMovement.
+- Sin nuevas migraciones ni cambios de schema.
+
+Orden de coordinacion:
+
+1. Company Authority Fence.
+2. Actor y autorizacion transaccional.
+3. Root, claim de idempotencia o folio.
+4. Product.
+5. InventoryBatch.
+6. InventoryPosition.
+
+El replay utiliza cantidades y revisiones originales
+de las lineas del efecto, no la revision actual.
+
+Los escritores soportados conservan las dimensiones
+de identidad de las posiciones fisicas.
+
+### Preparacion frontend
+
+Se incorpora un selector compartido de existencias
+con validacion de almacen, posicion, lote, cantidad
+y revision.
+
+El selector se integra en Inventario, Ventas
+y Cotizaciones.
+
+La capacidad permanece deshabilitada por defecto.
+No se exponen nuevos endpoints de mutacion ni se
+utilizan existencias ficticias en las pantallas.
+
+Las consultas autorizadas y la visualizacion integral
+se desarrollaran en INV-V2-10.
+
+### Evidencia de certificacion local
+
+| Control | Resultado |
+| --- | --- |
+| API focalizada | 56/56 PASS |
+| Web nuevas pruebas | 24/24 PASS |
+| Web regresiones | 77/77 PASS |
+| PostgreSQL real | 12/12 PASS |
+| Total distinto acumulado | 169/169 PASS |
+| Nuevas pruebas | 92 |
+| Migraciones verificadas | 66/66 PASS |
+| Migraciones nuevas | 0 |
+| Typecheck API | PASS |
+| Typecheck Web | PASS |
+| ESLint focalizado | PASS |
+| E2E compilation preflight | PASS |
+| Whitespace | PASS |
+| Limpieza PostgreSQL | PASS |
+| CI remoto | PENDING |
+
+Las ejecuciones repetidas no se contabilizan nuevamente.
+
+### PostgreSQL Integration
+
+| Caso | Validacion | Resultado |
+| --- | --- | --- |
+| PG-01 | Barrera SQL activa | PASS |
+| PG-02 | Salida manual localizada | PASS |
+| PG-03 | Venta multilote | PASS |
+| PG-04 | Conversion de cotizacion y replay | PASS |
+| PG-05 | Replay con revisiones historicas | PASS |
+| PG-06 | Stock insuficiente y rollback | PASS |
+| PG-07 | Revision obsoleta y rollback | PASS |
+| PG-08 | Concurrencia fisica real | PASS |
+| PG-09 | Idempotencia concurrente | PASS |
+| PG-10 | Rollback posterior al historial | PASS |
+| PG-11 | Aislamiento y revocacion | PASS |
+| PG-12 | Compatibilidad legacy V1 y V2 | PASS |
+
+Runner independiente:
+
+`app/api/test/helpers/localized-outbound-postgres-runner.cjs`
+
+Suite:
+
+`app/api/test/localized-outbound.postgres.e2e-spec.ts`
+
+Se utilizaron Docker rootless, PostgreSQL 16,
+credenciales temporales, tmpfs y puerto loopback
+dinamico.
+
+Las 66 migraciones fueron verificadas mediante
+nombres y checksums.
+
+La barrera se retiro exclusivamente en el contenedor
+desechable. El contenedor y el directorio temporal
+fueron eliminados al finalizar.
+
+Las pruebas de concurrencia verificaron bloqueo real
+mediante pg_blocking_pids().
+
+PG-07 y PG-10 requirieron correcciones de aserciones.
+La ejecucion final aprobo 12/12 sin modificaciones
+del codigo productivo por esas correcciones.
+
+### Riesgos residuales y limites de certificacion
+
+- La inmutabilidad general de identidad e historial
+  depende parcialmente de las rutas soportadas.
+- Almacen y ubicacion cuentan con guarda SQL explicita.
+- El endurecimiento adicional de persistencia requiere
+  evaluacion previa a la activacion operativa.
+- El selector de autoridad se fija en el fixture;
+  no se certifica un cutover operativo completo.
+- La evidencia de concurrencia no demuestra todas
+  las posibles intercalaciones transaccionales.
+- La preparacion frontend no constituye una prueba
+  integral de operacion publica localizada.
+- CI y revision del candidato permanecen pendientes.
+
+### Restricciones operativas
+
+- InventoryPosition_location_activation_check vigente.
+- Sin activacion publica.
+- Sin cambios sobre bases persistentes.
+- Sin backfill ni distribucion de stock historico.
+- Sin cambios de dependencias.
+- Sin merge ni sincronizacion de ramas centrales.
+- Dispatcher legado deshabilitado.
+
+### Siguiente incremento
+
+INV-V2-10 — Location-Aware Inventory Read Models
+y Frontend Preview Milestone.
+
+El objetivo es incorporar consultas reales autorizadas
+y visualizacion de inventario por sucursal, almacen,
+ubicacion, producto, lote, caducidad e historial.
+
+INV-V2-11 y INV-V2-12 permanecen como gates posteriores
+de migracion historica y activacion.

@@ -9,6 +9,8 @@ import {
   Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { isUUID } from 'class-validator';
+import { authorizeBranchInTransaction } from '../../branch-access/transactional-branch-authorization';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SalesFolioService } from '../../sales/sales-folio.service';
 import {
@@ -25,6 +27,14 @@ import {
 } from './physical-inventory.contract';
 import { SalesLegacyClassifier } from './sales-legacy-classifier';
 import { assertSalesPhysicalEvidence } from './sales-physical-evidence';
+import { isLegacyPosition } from './physical-inventory.contract';
+import {
+  LocalizedSaleOutboundInput,
+  LocalizedSaleSelection,
+  authorizeLocalizedSaleSelection,
+  assertLocalizedSaleSelectionMatchesItems,
+} from './localized-sale-selection';
+import { assertLocalizedSaleReplay } from './localized-sale-replay';
 
 const saleInclude = {
   customer: true,
@@ -67,6 +77,58 @@ export class SalesPhysicalIntegrationService {
     return this.run(companyId, actorId, quoteId, 'quote', legacy);
   }
 
+  approveLocalized(
+    companyId: string,
+    actorId: string,
+    saleId: string,
+    input: LocalizedSaleOutboundInput,
+  ) {
+    requirePhysical(input, 'SALE_PHYSICAL_SOURCE_INVALID');
+
+    return this.run(companyId, actorId, saleId, 'approve', undefined, input);
+  }
+
+  createFromQuoteLocalized(
+    companyId: string,
+    actorId: string,
+    quoteId: string,
+    input: LocalizedSaleOutboundInput,
+  ) {
+    requirePhysical(input, 'SALE_PHYSICAL_SOURCE_INVALID');
+
+    return this.run(companyId, actorId, quoteId, 'quote', undefined, input);
+  }
+
+  withLocalizedDraftAuthority<T>(
+    companyId: string,
+    actorId: string,
+    warehouseId: string,
+    create: (tx: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    requirePhysical(isUUID(warehouseId), 'SALE_PHYSICAL_SOURCE_INVALID');
+
+    return this.authority.run(companyId, async (tx, authority) => {
+      if (authority !== 'PHYSICAL') {
+        throw new InventoryAuthorityError('PHYSICAL_AUTHORITY_REQUIRED');
+      }
+
+      await authorizeBranchInTransaction(tx, {
+        companyId,
+        actorId,
+        allowedRoles: ['ADMIN', 'MANAGER', 'SALES'],
+        targets: [
+          {
+            kind: 'WAREHOUSE',
+            id: warehouseId.toLowerCase(),
+            action: 'OPERATE',
+          },
+        ],
+      });
+
+      return create(tx);
+    });
+  }
+
   private async authorize(
     tx: Prisma.TransactionClient,
     companyId: string,
@@ -84,6 +146,7 @@ export class SalesPhysicalIntegrationService {
     id: string,
     mode: Mode,
     legacy?: (tx: Prisma.TransactionClient) => Promise<Sale>,
+    localized?: LocalizedSaleOutboundInput,
   ) {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -91,11 +154,21 @@ export class SalesPhysicalIntegrationService {
           companyId,
           async (tx, authority) => {
             if (authority === 'LEGACY') {
-              if (!legacy)
+              if (localized || !legacy)
                 throw new InventoryAuthorityError('LEGACY_AUTHORITY_REQUIRED');
               return legacy(tx);
             }
             await this.authorize(tx, companyId, actorId);
+
+            const selection = localized
+              ? await authorizeLocalizedSaleSelection(
+                  tx,
+                  companyId,
+                  actorId,
+                  localized,
+                )
+              : undefined;
+
             // Coherent committed retries perform no writes, including folio allocation.
             const replay = await this.readReplay(
               tx,
@@ -103,10 +176,12 @@ export class SalesPhysicalIntegrationService {
               actorId,
               id,
               mode,
+              selection,
             );
             if (replay) return replay;
+
             if (mode === 'quote')
-              return this.convert(tx, companyId, actorId, id);
+              return this.convert(tx, companyId, actorId, id, selection);
             await tx.$queryRaw(
               Prisma.sql`SELECT id FROM "Sale" WHERE id=${id} AND "companyId"=${companyId} FOR UPDATE`,
             );
@@ -116,6 +191,7 @@ export class SalesPhysicalIntegrationService {
               actorId,
               id,
               mode,
+              selection,
             );
             if (lockedReplay) return lockedReplay;
             const sale = await this.getSale(tx, companyId, id);
@@ -123,6 +199,10 @@ export class SalesPhysicalIntegrationService {
               throw new BadRequestException(
                 'No se puede aprobar una venta cancelada',
               );
+            if (selection) {
+              assertLocalizedSaleSelectionMatchesItems(selection, sale.items);
+            }
+
             const claim = await tx.sale.updateMany({
               where: { id, companyId, status: 'DRAFT' },
               data: { status: 'CONFIRMED' },
@@ -131,7 +211,7 @@ export class SalesPhysicalIntegrationService {
               claim.count === 1,
               'SALE_PHYSICAL_STATE_INCONSISTENT',
             );
-            return this.fulfill(tx, companyId, actorId, sale);
+            return this.fulfill(tx, companyId, actorId, sale, selection);
           },
         );
         return this.response(sale, mode);
@@ -172,7 +252,23 @@ export class SalesPhysicalIntegrationService {
               if (authority !== 'PHYSICAL')
                 throw new InventoryAuthorityError('LEGACY_AUTHORITY_REQUIRED');
               await this.authorize(tx, companyId, actorId);
-              return this.readReplay(tx, companyId, actorId, id, mode);
+              const selection = localized
+                ? await authorizeLocalizedSaleSelection(
+                    tx,
+                    companyId,
+                    actorId,
+                    localized,
+                  )
+                : undefined;
+
+              return this.readReplay(
+                tx,
+                companyId,
+                actorId,
+                id,
+                mode,
+                selection,
+              );
             })
             .catch((readError) => {
               if (
@@ -223,6 +319,7 @@ export class SalesPhysicalIntegrationService {
     actorId: string,
     id: string,
     mode: Mode,
+    selection?: LocalizedSaleSelection,
   ): Promise<Sale | null> {
     let sale: Sale;
     if (mode === 'quote') {
@@ -289,6 +386,27 @@ export class SalesPhysicalIntegrationService {
       throw new PhysicalInventoryError('SALE_PHYSICAL_STATE_INCONSISTENT');
     }
     await this.legacy.assertNoMembership(tx, companyId, sale.id);
+    const localized = effect.lines.some(
+      (line) => !isLegacyPosition(line.position),
+    );
+
+    if (localized) {
+      requirePhysical(selection, 'SALE_PHYSICAL_EFFECT_MISMATCH');
+
+      await assertLocalizedSaleReplay(
+        tx,
+        companyId,
+        actorId,
+        sale,
+        effect,
+        selection,
+      );
+
+      return sale;
+    }
+
+    requirePhysical(!selection, 'SALE_PHYSICAL_EFFECT_MISMATCH');
+
     assertSalesPhysicalEvidence(companyId, sale, effect);
     if (effect.actorId !== actorId) this.duplicate(mode);
     return sale;
@@ -299,6 +417,7 @@ export class SalesPhysicalIntegrationService {
     companyId: string,
     actorId: string,
     quoteId: string,
+    selection?: LocalizedSaleSelection,
   ) {
     const folio = await this.folios.allocateNextAvailableFolio(tx, companyId);
     await tx.$queryRaw(
@@ -316,6 +435,11 @@ export class SalesPhysicalIntegrationService {
         'La cotización debe estar aprobada antes de convertirse en venta',
       );
     validateSalesItems(quote.items);
+
+    if (selection) {
+      assertLocalizedSaleSelectionMatchesItems(selection, quote.items);
+    }
+
     const claim = await tx.quote.updateMany({
       where: {
         id: quoteId,
@@ -347,7 +471,7 @@ export class SalesPhysicalIntegrationService {
       },
       include: saleInclude,
     });
-    return this.fulfill(tx, companyId, actorId, sale);
+    return this.fulfill(tx, companyId, actorId, sale, selection);
   }
 
   private async fulfill(
@@ -355,7 +479,45 @@ export class SalesPhysicalIntegrationService {
     companyId: string,
     actorId: string,
     sale: Sale,
+    selection?: LocalizedSaleSelection,
   ) {
+    if (selection) {
+      assertLocalizedSaleSelectionMatchesItems(selection, sale.items);
+
+      const result = await this.physical.debitLocalizedOutbound(tx, {
+        warehouseId: selection.warehouseId,
+        authorization: selection.authorization,
+        request: {
+          companyId,
+          actorId,
+          origin: {
+            type: 'SALE',
+            id: sale.id,
+            operation: 'CONFIRM',
+          },
+          operation: {
+            kind: 'DEFINITIVE_OUT',
+            debits: selection.debits,
+          },
+        },
+      });
+
+      requirePhysical(!result.replay, 'SALE_PHYSICAL_STATE_INCONSISTENT');
+
+      await this.projections.apply(tx, companyId, result);
+
+      await this.history.writeLocalizedSale(
+        tx,
+        result,
+        sale.items,
+        sale.quote
+          ? `Venta ${sale.folio} generada desde cotización ${sale.quote.folio}`
+          : `Venta aprobada ${sale.folio}`,
+      );
+
+      return this.getSale(tx, companyId, sale.id);
+    }
+
     const { plan, products } = await this.resolver.resolve(
       tx,
       companyId,

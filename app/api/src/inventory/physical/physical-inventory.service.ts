@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import {
+  LocalizedOutboundContext,
+  LocalizedOutboundInput,
+  prepareLocalizedOutbound,
+  assertLocalizedOutboundSources,
+} from './localized-outbound-evidence';
+import {
   InventoryBatch,
   InventoryPosition,
   Prisma,
@@ -71,6 +77,25 @@ function positionKey(position: InventoryPosition): PositionKey {
 @Injectable()
 export class PhysicalInventoryService {
   constructor(private readonly repository: PhysicalInventoryRepository) {}
+
+  async debitLocalizedOutbound(
+    tx: Prisma.TransactionClient,
+    input: LocalizedOutboundInput,
+  ): Promise<PhysicalResult> {
+    try {
+      const outbound = await prepareLocalizedOutbound(tx, input);
+
+      return await this.mutate(
+        tx,
+        outbound.request,
+        undefined,
+        undefined,
+        outbound,
+      );
+    } catch (error) {
+      throw physicalPersistenceError(error);
+    }
+  }
 
   async creditPurchaseReceipt(
     tx: Prisma.TransactionClient,
@@ -214,8 +239,19 @@ export class PhysicalInventoryService {
     request: PhysicalRequest,
     correction?: CorrectionContext,
     receipt?: PurchaseReceiptCreditContext,
+    outbound?: LocalizedOutboundContext,
   ): Promise<PhysicalResult> {
     const op = request.operation;
+
+    if (outbound) {
+      requirePhysical(
+        !receipt &&
+          !correction &&
+          request === outbound.request &&
+          op.kind === 'DEFINITIVE_OUT',
+        'PHYSICAL_EFFECT_MISMATCH',
+      );
+    }
     const targets = physicalTargets(op);
     const localizedReceipt = targets.every(isLegacyPosition)
       ? undefined
@@ -252,7 +288,12 @@ export class PhysicalInventoryService {
             )
         : localizedReceipt
           ? this.classifyLocalizedReceiptEffect(tx, localizedReceipt)
-          : this.classifyCommittedEffect(tx, request);
+          : outbound
+            ? this.repository.findEffect(tx, request).then((effect) => {
+                requirePhysical(!effect, 'PHYSICAL_EFFECT_CLAIM_CONFLICT');
+                return null;
+              })
+            : this.classifyCommittedEffect(tx, request);
     const early = await classify();
     if (early) return early;
     const debits =
@@ -274,6 +315,10 @@ export class PhysicalInventoryService {
       discovered.length === sourceIds.length,
       'PHYSICAL_POSITION_NOT_FOUND',
     );
+    if (outbound) {
+      assertLocalizedOutboundSources(tx, outbound, discovered);
+    }
+
     if (correction)
       await assertCorrectionSources(tx, correction, request, discovered);
     const productIds = sortedUnique([
@@ -319,9 +364,25 @@ export class PhysicalInventoryService {
                 position.companyId === request.companyId &&
                 targetIdentities.has(positionIdentity(positionKey(position))),
             )
-        : positions.every(isLegacyPosition),
+        : outbound
+          ? targets.length === 0 &&
+            positions.length === sourceIds.length &&
+            positions.every(
+              (position) =>
+                position.companyId === request.companyId &&
+                position.state === 'AVAILABLE' &&
+                position.warehouseId === outbound.warehouseId &&
+                position.contextType === null &&
+                position.contextId === null &&
+                sourceIds.includes(position.id),
+            )
+          : positions.every(isLegacyPosition),
       'PHYSICAL_SOURCE_NOT_ELIGIBLE',
     );
+
+    if (outbound) {
+      assertLocalizedOutboundSources(tx, outbound, positions);
+    }
     if (correction)
       await assertCorrectionSources(tx, correction, request, positions);
     const byId = new Map(positions.map((p) => [p.id, p]));
@@ -365,7 +426,14 @@ export class PhysicalInventoryService {
     ) => {
       const product = productMap.get(key.productId);
       requirePhysical(product, 'PRODUCT_NOT_FOUND');
-      this.validateKey(key, product, batchMap, assertNotExpired, receipt);
+      this.validateKey(
+        key,
+        product,
+        batchMap,
+        assertNotExpired,
+        receipt,
+        outbound,
+      );
       const identity = positionIdentity(key);
       const existing = plan.get(identity);
       requirePhysical(
@@ -477,11 +545,18 @@ export class PhysicalInventoryService {
       : await this.repository.claimEffect(
           tx,
           request,
-          physicalRequestHash(request),
+          outbound?.requestHash ?? physicalRequestHash(request),
           lines.length,
         );
     const staged: Prisma.InventoryPhysicalEffectLineCreateManyInput[] = [];
     for (const [index, line] of lines.entries()) {
+      if (outbound) {
+        requirePhysical(
+          line.position && line.delta < 0,
+          'PHYSICAL_SOURCE_NOT_ELIGIBLE',
+        );
+      }
+
       const position =
         line.position ??
         (localizedReceipt
@@ -496,16 +571,23 @@ export class PhysicalInventoryService {
               request.companyId,
               line.key,
             ));
-      const result = localizedReceipt
-        ? await this.repository.mutateLocalizedReceiptPosition(
+      const result = outbound
+        ? await this.repository.mutateLocalizedOutboundPosition(
             tx,
             position,
             line.delta,
-            localizedReceipt,
+            outbound,
           )
-        : line.delta === 0
-          ? { count: 1 }
-          : await this.repository.mutatePosition(tx, position, line.delta);
+        : localizedReceipt
+          ? await this.repository.mutateLocalizedReceiptPosition(
+              tx,
+              position,
+              line.delta,
+              localizedReceipt,
+            )
+          : line.delta === 0
+            ? { count: 1 }
+            : await this.repository.mutatePosition(tx, position, line.delta);
       requirePhysical(result.count === 1, 'PHYSICAL_POSITION_CONFLICT');
       staged.push({
         companyId: request.companyId,
@@ -571,12 +653,13 @@ export class PhysicalInventoryService {
     batches: Map<string, InventoryBatch>,
     assertNotExpired: (day: string | null) => void,
     receipt?: PurchaseReceiptCreditContext,
+    outbound?: LocalizedOutboundContext,
   ) {
     assertNotExpired(key.expirationDate ?? null);
-    // Only a reconstructed receipt context authorizes dated CREDIT in W1.
-    // Generic credits, debits, transfers and counts keep the S2 gate.
+    // Dated stock is available only through specialized receipt
+    // and localized outbound contracts. Generic writers retain the gate.
     requirePhysical(
-      key.expirationDate == null || receipt,
+      key.expirationDate == null || receipt || outbound,
       'PHYSICAL_SOURCE_NOT_ELIGIBLE',
     );
     requirePhysical(product.inventoryTracking === 'QUANTITY');
