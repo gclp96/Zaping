@@ -26,6 +26,7 @@ import {
 import { PhysicalInventoryRepository } from './physical-inventory.repository';
 import {
   authorizePurchaseReceiptCredit,
+  requireLocalizedReceiptCredit,
   PurchaseReceiptCreditContext,
   PurchaseReceiptCreditInput,
 } from './purchase-receipt-credit.authorization';
@@ -216,7 +217,32 @@ export class PhysicalInventoryService {
   ): Promise<PhysicalResult> {
     const op = request.operation;
     const targets = physicalTargets(op);
-    requirePhysical(targets.every(isLegacyPosition));
+    const localizedReceipt = targets.every(isLegacyPosition)
+      ? undefined
+      : receipt;
+
+    requirePhysical(targets.every(isLegacyPosition) || localizedReceipt);
+
+    if (localizedReceipt) {
+      requirePhysical(
+        request === localizedReceipt.request &&
+          request.origin.type === 'PURCHASE_RECEIPT' &&
+          request.origin.operation === 'RECEIVE_QUANTITY' &&
+          op.kind === 'CREDIT',
+        'PHYSICAL_EFFECT_MISMATCH',
+      );
+
+      for (const credit of op.credits) {
+        requireLocalizedReceiptCredit(
+          tx,
+          localizedReceipt,
+          request.companyId,
+          credit.target,
+          credit.quantity,
+        );
+      }
+    }
+
     const classify = () =>
       correction
         ? this.repository
@@ -224,7 +250,9 @@ export class PhysicalInventoryService {
             .then((effect) =>
               classifyCorrectionEvidence(tx, correction, effect),
             )
-        : this.classifyCommittedEffect(tx, request);
+        : localizedReceipt
+          ? this.classifyLocalizedReceiptEffect(tx, localizedReceipt)
+          : this.classifyCommittedEffect(tx, request);
     const early = await classify();
     if (early) return early;
     const debits =
@@ -281,8 +309,17 @@ export class PhysicalInventoryService {
       sourceIds,
       targets,
     );
+    const targetIdentities = new Set(targets.map(positionIdentity));
+
     requirePhysical(
-      positions.every(isLegacyPosition),
+      localizedReceipt
+        ? sourceIds.length === 0 &&
+            positions.every(
+              (position) =>
+                position.companyId === request.companyId &&
+                targetIdentities.has(positionIdentity(positionKey(position))),
+            )
+        : positions.every(isLegacyPosition),
       'PHYSICAL_SOURCE_NOT_ELIGIBLE',
     );
     if (correction)
@@ -447,9 +484,26 @@ export class PhysicalInventoryService {
     for (const [index, line] of lines.entries()) {
       const position =
         line.position ??
-        (await this.repository.createPosition(tx, request.companyId, line.key));
-      const result =
-        line.delta === 0
+        (localizedReceipt
+          ? await this.repository.createLocalizedReceiptPosition(
+              tx,
+              request.companyId,
+              line.key,
+              localizedReceipt,
+            )
+          : await this.repository.createPosition(
+              tx,
+              request.companyId,
+              line.key,
+            ));
+      const result = localizedReceipt
+        ? await this.repository.mutateLocalizedReceiptPosition(
+            tx,
+            position,
+            line.delta,
+            localizedReceipt,
+          )
+        : line.delta === 0
           ? { count: 1 }
           : await this.repository.mutatePosition(tx, position, line.delta);
       requirePhysical(result.count === 1, 'PHYSICAL_POSITION_CONFLICT');
@@ -474,6 +528,41 @@ export class PhysicalInventoryService {
         ownedDelta: deltas.get(productId) ?? 0,
       })),
     };
+  }
+
+  private async classifyLocalizedReceiptEffect(
+    tx: Prisma.TransactionClient,
+    context: PurchaseReceiptCreditContext,
+  ): Promise<PhysicalResult | null> {
+    const request = context.request;
+
+    requirePhysical(
+      request.origin.type === 'PURCHASE_RECEIPT' &&
+        request.origin.operation === 'RECEIVE_QUANTITY' &&
+        request.operation.kind === 'CREDIT',
+      'PHYSICAL_EFFECT_MISMATCH',
+    );
+
+    for (const credit of request.operation.credits) {
+      requireLocalizedReceiptCredit(
+        tx,
+        context,
+        request.companyId,
+        credit.target,
+        credit.quantity,
+      );
+    }
+
+    const effect = await this.repository.findEffect(tx, request);
+
+    if (!effect) return null;
+
+    requirePhysical(
+      effect.requestHash === physicalRequestHash(request),
+      'PHYSICAL_EFFECT_MISMATCH',
+    );
+
+    return { replay: true, effect, projectionDeltas: [] };
   }
 
   private validateKey(

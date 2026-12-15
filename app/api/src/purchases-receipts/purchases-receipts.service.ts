@@ -1,4 +1,7 @@
-import { inventoryWriterError } from '../inventory/physical/inventory-authority-error';
+import {
+  InventoryAuthorityError,
+  inventoryWriterError,
+} from '../inventory/physical/inventory-authority-error';
 import { InventoryAuthorityTransactionService } from '../inventory/physical/inventory-authority-transaction.service';
 import { ReceiptPhysicalIntegrationService } from '../inventory/physical/receipt-physical-integration.service';
 import { ForbiddenException } from '@nestjs/common';
@@ -22,6 +25,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreatePurchaseReceiptItemDto } from './dto/create-purchase-receipt-item.dto';
 import { CreatePurchaseReceiptDto } from './dto/create-purchase-receipt.dto';
 import { createPurchaseReceiptRequestHash } from './purchase-receipt-request-hash';
+import {
+  authorizeReceiptDestination,
+  normalizeReceiptDestination,
+  PurchaseReceiptDestination,
+} from './purchase-receipt-location';
 
 const PURCHASE_RECEIPT_CREATE_SCOPE = IdempotencyScope.PURCHASE_RECEIPT_CREATE;
 const IDEMPOTENCY_PAYLOAD_CONFLICT_MESSAGE =
@@ -95,7 +103,13 @@ export class PurchaseReceiptsService {
   // Advisory UI capability only; create() resolves authority again under its own fence.
   async getReceiptCapabilities(companyId: string) {
     return this.authority.run(companyId, (_tx, authority) =>
-      Promise.resolve({ authority }),
+      Promise.resolve({
+        authority,
+        localizedReceipt: {
+          enabled: false,
+          warehouses: [],
+        },
+      }),
     );
   }
 
@@ -105,22 +119,32 @@ export class PurchaseReceiptsService {
     idempotencyKey: string,
     dto: CreatePurchaseReceiptDto,
   ) {
-    this.validateDuplicatedItems(dto.items);
+    dto = this.normalizeReceiptRequest(dto);
 
-    const supplierDocumentNumber = this.normalizeOptionalText(
-      dto.supplierDocumentNumber,
-    );
-    if (Boolean(dto.supplierDocumentType) !== Boolean(supplierDocumentNumber)) {
-      throw new BadRequestException(
-        'Selecciona el tipo y número del documento del proveedor, o deja ambos vacíos',
-      );
-    }
-    dto = { ...dto, supplierDocumentNumber };
+    const destination = normalizeReceiptDestination(dto);
 
     const requestHash = createPurchaseReceiptRequestHash(dto);
 
     try {
       return await this.authority.run(companyId, async (tx, authority) => {
+        if (destination) {
+          if (!receivedBy) throw new ForbiddenException();
+
+          await authorizeReceiptDestination(
+            tx,
+            companyId,
+            receivedBy,
+            destination,
+          );
+
+          // INV-V2-08: localized operation remains disabled.
+          // Never fall through to a legacy receipt.
+          throw new ConflictException({
+            code: 'LOCALIZED_RECEIPT_NOT_ENABLED',
+            message: 'La recepcion localizada no esta habilitada',
+          });
+        }
+
         const replay = await this.findCompletedIdempotentReceipt(
           tx,
           companyId,
@@ -293,7 +317,7 @@ export class PurchaseReceiptsService {
             receivedBy,
             notes: this.normalizeOptionalText(dto.notes),
             supplierDocumentType: dto.supplierDocumentType,
-            supplierDocumentNumber,
+            supplierDocumentNumber: dto.supplierDocumentNumber,
           },
         });
 
@@ -443,10 +467,122 @@ export class PurchaseReceiptsService {
     }
   }
 
+  // Internal only. Not exposed by PurchaseReceiptsController.
+  // The SQL activation barrier remains authoritative.
+  async createLocalizedReceipt(
+    companyId: string,
+    actorId: string,
+    idempotencyKey: string,
+    dto: CreatePurchaseReceiptDto,
+  ) {
+    dto = this.normalizeReceiptRequest(dto);
+
+    const destination = normalizeReceiptDestination(dto);
+
+    if (!destination) {
+      throw new BadRequestException(
+        'Se requiere un destino para la recepcion localizada',
+      );
+    }
+
+    const key = idempotencyKey.trim();
+
+    if (!key || key.length > 128) {
+      throw new BadRequestException(
+        'Se requiere una clave Idempotency-Key válida',
+      );
+    }
+
+    const requestHash = createPurchaseReceiptRequestHash(dto);
+
+    try {
+      return await this.authority.run(companyId, async (tx, authority) => {
+        if (authority !== 'PHYSICAL') {
+          throw new InventoryAuthorityError('PHYSICAL_AUTHORITY_REQUIRED');
+        }
+
+        // execute authorizes the destination before replay
+        // and acquires business locks afterward.
+        const receipt = await this.physical.execute(
+          tx,
+          companyId,
+          actorId,
+          key,
+          dto,
+        );
+
+        return tx.purchaseReceipt.findFirstOrThrow({
+          where: {
+            id: receipt.id,
+            companyId,
+            warehouseId: destination.warehouseId,
+            storageLocationId: destination.storageLocationId,
+          },
+          include: createReceiptResponseInclude,
+        });
+      });
+    } catch (error: unknown) {
+      if (!this.isConcurrentIdempotencyError(error)) {
+        inventoryWriterError(error);
+      }
+
+      // The losing transaction has already rolled back.
+      // Authorization must be acquired again in the fresh tx.
+      const replay = await this.authority.run(
+        companyId,
+        async (tx, authority) => {
+          if (authority !== 'PHYSICAL') {
+            throw new InventoryAuthorityError('PHYSICAL_AUTHORITY_REQUIRED');
+          }
+
+          await authorizeReceiptDestination(
+            tx,
+            companyId,
+            actorId,
+            destination,
+          );
+
+          return this.findCompletedIdempotentReceipt(
+            tx,
+            companyId,
+            key,
+            requestHash,
+            destination,
+            actorId,
+          );
+        },
+      );
+
+      if (replay) return replay;
+
+      throw error;
+    }
+  }
+
+  private normalizeReceiptRequest(
+    dto: CreatePurchaseReceiptDto,
+  ): CreatePurchaseReceiptDto {
+    this.validateDuplicatedItems(dto.items);
+
+    const supplierDocumentNumber = this.normalizeOptionalText(
+      dto.supplierDocumentNumber,
+    );
+
+    if (Boolean(dto.supplierDocumentType) !== Boolean(supplierDocumentNumber)) {
+      throw new BadRequestException(
+        'Selecciona el tipo y número del documento del proveedor, o deja ambos vacíos',
+      );
+    }
+
+    return { ...dto, supplierDocumentNumber };
+  }
+
   async findAll(companyId: string) {
     return this.prisma.purchaseReceipt.findMany({
       where: {
         companyId,
+        warehouseId: null,
+        storageLocationId: null,
       },
       include: {
         receivedByUser: {
@@ -494,6 +630,8 @@ export class PurchaseReceiptsService {
       where: {
         id: receiptId,
         companyId,
+        warehouseId: null,
+        storageLocationId: null,
       },
       include: {
         receivedByUser: {
@@ -605,6 +743,8 @@ export class PurchaseReceiptsService {
       where: {
         companyId,
         purchaseId,
+        warehouseId: null,
+        storageLocationId: null,
       },
       include: {
         receivedByUser: {
@@ -639,6 +779,8 @@ export class PurchaseReceiptsService {
     companyId: string,
     idempotencyKey: string,
     requestHash: string,
+    destination: PurchaseReceiptDestination | null = null,
+    actorId?: string,
   ) {
     const record = await tx.idempotencyRecord.findUnique({
       where: {
@@ -654,21 +796,46 @@ export class PurchaseReceiptsService {
       return null;
     }
 
-    if (record.requestHash !== requestHash) {
+    const receipt = record.resourceId
+      ? await tx.purchaseReceipt.findFirst({
+          where: {
+            id: record.resourceId,
+            companyId,
+          },
+          include: createReceiptResponseInclude,
+        })
+      : null;
+
+    const persistedDestination = receipt
+      ? normalizeReceiptDestination(receipt)
+      : null;
+
+    const sameDestination =
+      JSON.stringify(persistedDestination) === JSON.stringify(destination);
+
+    if (persistedDestination) {
+      // Public legacy receipt paths cannot replay localized receipts.
+      if (!destination || !actorId) {
+        throw new ForbiddenException();
+      }
+
+      if (!sameDestination) {
+        await authorizeReceiptDestination(
+          tx,
+          companyId,
+          actorId,
+          persistedDestination,
+        );
+      }
+    }
+
+    if (record.requestHash !== requestHash || !sameDestination) {
       throw new ConflictException(IDEMPOTENCY_PAYLOAD_CONFLICT_MESSAGE);
     }
 
     if (!record.resourceId) {
       return null;
     }
-
-    const receipt = await tx.purchaseReceipt.findFirst({
-      where: {
-        id: record.resourceId,
-        companyId,
-      },
-      include: createReceiptResponseInclude,
-    });
 
     if (!receipt) {
       throw new NotFoundException('Recepción no encontrada');

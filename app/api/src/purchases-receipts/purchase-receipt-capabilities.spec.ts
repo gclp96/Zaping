@@ -60,6 +60,10 @@ describe('receipt capability uses the existing authority boundary', () => {
       const f = setup(authority);
       expect(await f.service.getReceiptCapabilities(companyId)).toEqual({
         authority,
+        localizedReceipt: {
+          enabled: false,
+          warehouses: [],
+        },
       });
       expect(f.calls).toEqual(['fence', 'runtime', 'resolve']);
       expect(f.resolver.resolve).toHaveBeenCalledWith(f.tx, companyId);

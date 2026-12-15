@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
+  PurchaseReceiptCreditContext,
+  requireLocalizedReceiptCredit,
+} from './purchase-receipt-credit.authorization';
+import {
   InventoryBatch,
   InventoryPosition,
   Prisma,
@@ -133,6 +137,25 @@ export class PhysicalInventoryRepository {
     key: PositionKey,
   ) {
     requirePhysical(isLegacyPosition(key));
+    return this.insertPosition(tx, companyId, key);
+  }
+
+  async createLocalizedReceiptPosition(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    key: PositionKey,
+    context: PurchaseReceiptCreditContext,
+  ) {
+    requireLocalizedReceiptCredit(tx, context, companyId, key);
+
+    return this.insertPosition(tx, companyId, key);
+  }
+
+  private async insertPosition(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    key: PositionKey,
+  ) {
     try {
       return await tx.inventoryPosition.create({
         data: { companyId, ...positionData(key) },
@@ -178,12 +201,51 @@ export class PhysicalInventoryRepository {
     delta: number,
   ): Promise<Prisma.BatchPayload> {
     requirePhysical(isLegacyPosition(position), 'PHYSICAL_SOURCE_NOT_ELIGIBLE');
+    return this.updatePosition(tx, position, delta);
+  }
+
+  mutateLocalizedReceiptPosition(
+    tx: Prisma.TransactionClient,
+    position: InventoryPosition,
+    delta: number,
+    context: PurchaseReceiptCreditContext,
+  ): Promise<Prisma.BatchPayload> {
+    requirePhysical(
+      position.state === 'AVAILABLE' &&
+        position.contextType === null &&
+        position.contextId === null &&
+        position.warehouseId !== null,
+      'PHYSICAL_SOURCE_NOT_ELIGIBLE',
+    );
+
+    const key: PositionKey = {
+      productId: position.productId,
+      inventoryBatchId: position.inventoryBatchId,
+      state: 'AVAILABLE',
+      contextType: null,
+      contextId: null,
+      warehouseId: position.warehouseId,
+      storageLocationId: position.storageLocationId,
+      expirationDate:
+        position.expirationDate?.toISOString().slice(0, 10) ?? null,
+    };
+
+    requireLocalizedReceiptCredit(tx, context, position.companyId, key, delta);
+
+    return this.updatePosition(tx, position, delta);
+  }
+
+  private updatePosition(
+    tx: Prisma.TransactionClient,
+    position: InventoryPosition,
+    delta: number,
+  ): Promise<Prisma.BatchPayload> {
     return tx.inventoryPosition.updateMany({
       where: {
         id: position.id,
         companyId: position.companyId,
-        warehouseId: null,
-        storageLocationId: null,
+        warehouseId: position.warehouseId ?? null,
+        storageLocationId: position.storageLocationId ?? null,
         revision: position.revision,
         quantity: { gte: delta < 0 ? -delta : 0 },
       },

@@ -8,11 +8,13 @@ import Input from '@/app/components/ui/Input';
 import Modal from '@/app/components/ui/Modal';
 
 import ReceiptCaptureSummary from './ReceiptCaptureSummary';
+import ReceiptDestinationFields from './ReceiptDestinationFields';
 
 import { hasOptionalReceiptTraceability } from '../receipt-traceability';
 
 import type {
   ReceiptAuthority,
+  ReceiptDestinationControls,
   CreatedPurchaseReceipt,
   PurchaseReceiptFieldErrors,
   PurchaseReceiptFormField,
@@ -30,6 +32,7 @@ type PurchaseReceiptModalProps = {
   } | null;
 
   receiptAuthority: ReceiptAuthority | null;
+  destination?: ReceiptDestinationControls;
   receiptAuthorityError: string;
   onRetryAuthority: () => void;
   items: PurchaseReceiptFormItem[];
@@ -73,6 +76,7 @@ export default function PurchaseReceiptModal({
   isOpen,
   purchase,
   receiptAuthority,
+  destination,
   receiptAuthorityError,
   onRetryAuthority,
   items,
@@ -101,6 +105,8 @@ export default function PurchaseReceiptModal({
       item.lotNumber.trim() !== '' ||
       item.expirationDate.trim() !== '',
     ) ||
+    Boolean(destination?.warehouseId) ||
+    Boolean(destination?.storageLocationId) ||
     notes.trim() !== '' ||
     supplierDocumentType !== '' ||
     supplierDocumentNumber.trim() !== '' ||
@@ -277,6 +283,12 @@ export default function PurchaseReceiptModal({
               Para productos por cantidad, lote y caducidad son opcionales e
               independientes. Captúralos si el proveedor los informa.
             </p>
+          ) : null}
+          {receiptAuthority === 'PHYSICAL' ? (
+            <ReceiptDestinationFields
+              destination={destination}
+              saving={saving}
+            />
           ) : null}
           <section
             data-testid="receipt-item-capture-section"

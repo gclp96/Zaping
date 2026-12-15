@@ -7,6 +7,7 @@ import { hasOptionalReceiptTraceability } from '../receipt-traceability';
 
 import type {
   ReceiptAuthority,
+  LocalizedReceiptCapability,
   CreatedPurchaseReceipt,
   Purchase,
   PurchaseReceipt,
@@ -39,18 +40,55 @@ export function usePurchaseReceipts({
   const [receiptAuthorityError, setReceiptAuthorityError] = useState('');
   const [authorityAttempt, setAuthorityAttempt] = useState(0);
 
+  const [localizedCapability, setLocalizedCapability] =
+    useState<LocalizedReceiptCapability>({
+      enabled: false,
+      warehouses: [],
+    });
+
+  const [warehouseId, setWarehouseId] = useState('');
+  const [storageLocationId, setStorageLocationId] = useState('');
+
   useEffect(() => {
     if (!purchaseToReceive) return;
     let active = true;
     async function load() {
       try {
-        const { data } = await api.get<{ authority: ReceiptAuthority }>(
+        const { data } = await api.get<{
+          authority: ReceiptAuthority;
+          localizedReceipt?: LocalizedReceiptCapability;
+        }>(
           '/purchase-receipts/capabilities',
         );
         if (data?.authority !== 'PHYSICAL' && data?.authority !== 'LEGACY') {
           throw new Error('Invalid receipt capability');
         }
-        if (active) setReceiptAuthority(data.authority);
+        if (active) {
+          setReceiptAuthority(data.authority);
+
+          const capability = data.localizedReceipt;
+
+          setLocalizedCapability(
+            data.authority === 'PHYSICAL' &&
+              capability?.enabled === true &&
+              Array.isArray(capability.warehouses) &&
+              capability.warehouses.every(
+                (warehouse) =>
+                  warehouse &&
+                  typeof warehouse.id === 'string' &&
+                  typeof warehouse.name === 'string' &&
+                  Array.isArray(warehouse.locations) &&
+                  warehouse.locations.every(
+                    (location) =>
+                      location &&
+                      typeof location.id === 'string' &&
+                      typeof location.name === 'string',
+                  ),
+              )
+              ? capability
+              : { enabled: false, warehouses: [] },
+          );
+        }
       } catch (error: unknown) {
         if (active)
           setReceiptAuthorityError(
@@ -68,6 +106,13 @@ export function usePurchaseReceipts({
   }, [purchaseToReceive, authorityAttempt]);
 
   function retryReceiptAuthority() {
+    setLocalizedCapability({
+      enabled: false,
+      warehouses: [],
+    });
+
+    // Keep the selected destination until authorization is refreshed.
+    // Never silently convert a localized attempt into a legacy receipt.
     setReceiptAuthority(null);
     setReceiptAuthorityError('');
     setAuthorityAttempt((attempt) => attempt + 1);
@@ -88,6 +133,13 @@ export function usePurchaseReceipts({
   const receiptSubmissionInFlight = useRef(false);
 
   function clearReceiptAttempt() {
+    setWarehouseId('');
+    setStorageLocationId('');
+    setLocalizedCapability({
+      enabled: false,
+      warehouses: [],
+    });
+
     setPurchaseToReceive(null);
     setReceiptAuthority(null);
     setReceiptAuthorityError('');
@@ -158,6 +210,13 @@ export function usePurchaseReceipts({
         };
       })
       .filter((item) => item.pendingQuantity > 0);
+
+    setWarehouseId('');
+    setStorageLocationId('');
+    setLocalizedCapability({
+      enabled: false,
+      warehouses: [],
+    });
 
     setCreatedReceipt(null);
     setReceiptAuthority(null);
@@ -254,6 +313,53 @@ export function usePurchaseReceipts({
     }));
   }
 
+  function handleWarehouseChange(value: string) {
+    if (
+      receiptSaving ||
+      receiptSubmissionInFlight.current ||
+      receiptAuthority !== 'PHYSICAL' ||
+      !localizedCapability.enabled
+    ) return;
+
+    if (
+      value &&
+      !localizedCapability.warehouses.some(
+        (warehouse) => warehouse.id === value,
+      )
+    ) return;
+
+    if (value !== warehouseId) {
+      setWarehouseId(value);
+      setStorageLocationId('');
+      setReceiptFormError('');
+    }
+  }
+
+  function handleStorageLocationChange(value: string) {
+    if (
+      receiptSaving ||
+      receiptSubmissionInFlight.current ||
+      receiptAuthority !== 'PHYSICAL' ||
+      !localizedCapability.enabled ||
+      !warehouseId
+    ) return;
+
+    const warehouse = localizedCapability.warehouses.find(
+      (item) => item.id === warehouseId,
+    );
+
+    if (
+      !warehouse ||
+      (value &&
+        !warehouse.locations.some(
+          (location) => location.id === value,
+        ))
+    ) return;
+
+    setStorageLocationId(value);
+    setReceiptFormError('');
+  }
+
   async function handleCreateReceipt() {
     if (
       !purchaseToReceive ||
@@ -285,6 +391,38 @@ export function usePurchaseReceipts({
         'Captura la cantidad recibida de al menos un producto.',
       );
       return;
+    }
+
+    if (warehouseId || storageLocationId) {
+      const warehouse = localizedCapability.warehouses.find(
+        (item) => item.id === warehouseId,
+      );
+
+      if (
+        receiptAuthority !== 'PHYSICAL' ||
+        !localizedCapability.enabled ||
+        !warehouse ||
+        (storageLocationId &&
+          !warehouse.locations.some(
+            (location) => location.id === storageLocationId,
+          ))
+      ) {
+        setReceiptFormError(
+          'El destino de recepción ya no está autorizado. Revisa el destino antes de continuar.',
+        );
+        return;
+      }
+
+      if (
+        selectedItems.some(
+          (item) => item.inventoryTracking !== 'QUANTITY',
+        )
+      ) {
+        setReceiptFormError(
+          'Las recepciones localizadas solo admiten productos por cantidad.',
+        );
+        return;
+      }
     }
 
     const invalidQuantityItem = selectedItems.find((item) => {
@@ -356,6 +494,12 @@ export function usePurchaseReceipts({
         '/purchase-receipts',
         {
           purchaseId: purchaseToReceive.id,
+          ...(warehouseId
+            ? {
+                warehouseId,
+                storageLocationId: storageLocationId || undefined,
+              }
+            : {}),
           notes: receiptNotes.trim() || undefined,
           supplierDocumentType: supplierDocumentType || undefined,
           supplierDocumentNumber: supplierDocumentNumber.trim() || undefined,
@@ -403,6 +547,13 @@ export function usePurchaseReceipts({
     receiptAuthority,
     receiptAuthorityError,
     retryReceiptAuthority,
+    receiptDestination: {
+      capability: localizedCapability,
+      warehouseId,
+      storageLocationId,
+      onWarehouseChange: handleWarehouseChange,
+      onStorageLocationChange: handleStorageLocationChange,
+    },
     receiptFormItems,
     receiptNotes,
     supplierDocumentType,

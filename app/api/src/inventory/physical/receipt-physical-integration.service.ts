@@ -1,4 +1,8 @@
 import { Injectable } from '@nestjs/common';
+import {
+  authorizeReceiptDestination,
+  normalizeReceiptDestination,
+} from '../../purchases-receipts/purchase-receipt-location';
 import { Prisma, PurchaseReceiptItem } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { EquipmentProvisioningService } from '../../equipment/equipment-provisioning.service';
@@ -36,6 +40,14 @@ export class ReceiptPhysicalIntegrationService {
     dto: CreatePurchaseReceiptDto,
   ) {
     requireTransaction(tx);
+
+    const destination = normalizeReceiptDestination(dto);
+
+    // Caller owns the PHYSICAL authority transaction and fence.
+    // Authorization precedes idempotency and business locks.
+    const destinationAuthorization = destination
+      ? await authorizeReceiptDestination(tx, companyId, actorId, destination)
+      : undefined;
     requirePhysical(
       typeof key === 'string' &&
         key.trim().length > 0 &&
@@ -55,15 +67,40 @@ export class ReceiptPhysicalIntegrationService {
       where: { companyId_scope_key: { companyId, scope, key } },
     });
     if (old) {
-      requirePhysical(
-        old.requestHash === requestHash,
-        'PHYSICAL_EFFECT_MISMATCH',
-      );
-      requirePhysical(old.resourceId, 'PHYSICAL_EFFECT_CLAIM_CONFLICT');
-      return tx.purchaseReceipt.findFirstOrThrow({
+      if (!old.resourceId) {
+        requirePhysical(
+          old.requestHash === requestHash,
+          'PHYSICAL_EFFECT_MISMATCH',
+        );
+
+        requirePhysical(old.resourceId, 'PHYSICAL_EFFECT_CLAIM_CONFLICT');
+      }
+
+      const previous = await tx.purchaseReceipt.findFirstOrThrow({
         where: { id: old.resourceId, companyId },
         include: { items: true },
       });
+
+      const previousDestination = normalizeReceiptDestination(previous);
+
+      const sameDestination =
+        JSON.stringify(previousDestination) === JSON.stringify(destination);
+
+      if (previousDestination && !sameDestination) {
+        await authorizeReceiptDestination(
+          tx,
+          companyId,
+          actorId,
+          previousDestination,
+        );
+      }
+
+      requirePhysical(
+        old.requestHash === requestHash && sameDestination,
+        'PHYSICAL_EFFECT_MISMATCH',
+      );
+
+      return previous;
     }
     const claim = await tx.idempotencyRecord.create({
       data: { companyId, scope, key, requestHash },
@@ -122,6 +159,15 @@ export class ReceiptPhysicalIntegrationService {
           expirationDate,
         };
       });
+    if (destination) {
+      requirePhysical(
+        inputs.every(
+          (input) => input.item.product.inventoryTracking === 'QUANTITY',
+        ),
+        'INVALID_PHYSICAL_REQUEST',
+      );
+    }
+
     const prepared = new Map<string, string[]>();
     for (const input of inputs)
       if (input.item.product.inventoryTracking === 'ASSET') {
@@ -219,6 +265,7 @@ export class ReceiptPhysicalIntegrationService {
       data: {
         companyId,
         purchaseId: purchase.id,
+        ...(destination ?? {}),
         folio: `REC-${randomUUID()}`,
         receivedBy: actorId,
         receivedAt: now,
@@ -265,6 +312,7 @@ export class ReceiptPhysicalIntegrationService {
         actorId,
         receiptId: receipt.id,
         idempotencyKey: key,
+        ...(destinationAuthorization ? { destinationAuthorization } : {}),
       });
       requirePhysical(!result.replay);
       await this.projections.apply(tx, companyId, result);

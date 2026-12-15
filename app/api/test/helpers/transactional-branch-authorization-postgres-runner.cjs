@@ -14,7 +14,7 @@ if (process.argv.length !== 3 || process.argv[2] !== '--run-isolated') {
 
 const api = path.resolve(__dirname, '../..');
 const root = path.resolve(api, '../..');
-const baseline = '22b37e69deb39766a91923728e167321006d4a60';
+const baseline = 'a9b2f73a70632b594f5b8e0f675de3f6ee85764b';
 const schema = 'app/api/prisma/schema.prisma';
 const migrationRoot = 'app/api/prisma/migrations';
 
@@ -90,32 +90,43 @@ function docker(args, options = {}) {
 
 function stageBaseline() {
   const git = (...args) => run('git', args, { cwd: root });
-  // Descendants are supported only with the same schema and exact 65 migrations.
+
   git('merge-base', '--is-ancestor', baseline, 'HEAD');
-  git('diff', '--quiet', baseline, 'HEAD', '--', schema, migrationRoot);
-  git('diff', '--cached', '--quiet', baseline, '--', schema, migrationRoot);
-  git('diff', '--quiet', baseline, '--', schema, migrationRoot);
-  assert.equal(git('ls-files', '--others', '--', schema, migrationRoot), '');
+
+  const newMigration = '20261214000100_add_purchase_receipt_location';
+
   const files = git(
     'ls-tree',
     '-r',
     '--name-only',
     baseline,
     '--',
-    schema,
     migrationRoot,
   )
     .trim()
     .split(/\r?\n/);
-  assert.ok(files.includes(schema));
+
   const migrations = [];
+
   for (const file of files) {
     const relative = file.slice('app/api/prisma/'.length);
     const destination = path.join(stageDirectory, relative);
     const content = git('show', `${baseline}:${file}`);
-    fs.mkdirSync(path.dirname(destination), { recursive: true });
+
+    assert.equal(
+      fs.readFileSync(path.join(root, file), 'utf8'),
+      content,
+      `Historical migration source changed: ${file}`,
+    );
+
+    fs.mkdirSync(path.dirname(destination), {
+      recursive: true,
+    });
+
     fs.writeFileSync(destination, content);
+
     const match = /^migrations\/([^/]+)\/migration\.sql$/.exec(relative);
+
     if (match) {
       migrations.push({
         name: match[1],
@@ -123,8 +134,50 @@ function stageBaseline() {
       });
     }
   }
+
   assert.equal(migrations.length, 65);
-  return migrations;
+
+  const expectedDirectories = [
+    ...migrations.map((migration) => migration.name),
+    newMigration,
+  ].sort();
+
+  const actualDirectories = fs
+    .readdirSync(path.join(root, migrationRoot), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+
+  assert.deepEqual(actualDirectories, expectedDirectories);
+
+  const relative = `migrations/${newMigration}/migration.sql`;
+
+  const content = fs.readFileSync(
+    path.join(root, 'app/api/prisma', relative),
+    'utf8',
+  );
+
+  const destination = path.join(stageDirectory, relative);
+
+  fs.mkdirSync(path.dirname(destination), {
+    recursive: true,
+  });
+
+  fs.writeFileSync(destination, content);
+
+  migrations.push({
+    name: newMigration,
+    checksum: crypto.createHash('sha256').update(content).digest('hex'),
+  });
+
+  fs.copyFileSync(
+    path.join(root, schema),
+    path.join(stageDirectory, 'schema.prisma'),
+  );
+
+  assert.equal(migrations.length, 66);
+
+  return migrations.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function sql(statement) {
@@ -252,7 +305,9 @@ async function main() {
   env.DOTENV_CONFIG_PATH = path.join(stageDirectory, 'no-dotenv');
 
   const expectedMigrations = stageBaseline();
-  console.log(`PASS: schema and migration sources match ${baseline}`);
+  console.log(
+    `PASS: 65 historical migrations plus 1 additive receipt migration`,
+  );
 
   stage = 'create isolated PostgreSQL';
 

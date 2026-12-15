@@ -1,5 +1,28 @@
 export type ReceiptAuthority = 'LEGACY' | 'PHYSICAL';
 
+export type ReceiptWarehouseOption = {
+  id: string;
+  name: string;
+  locations: {
+    id: string;
+    name: string;
+  }[];
+};
+
+export type LocalizedReceiptCapability = {
+  enabled: boolean;
+  warehouses: ReceiptWarehouseOption[];
+};
+
+export type ReceiptDestinationControls = {
+  capability: LocalizedReceiptCapability;
+  warehouseId: string;
+  storageLocationId: string;
+  onWarehouseChange: (value: string) => void;
+  onStorageLocationChange: (value: string) => void;
+};
+
+
 import type { StatusTone } from '@/app/components/business/StatusBadge';
 
 export type PurchaseStatus =

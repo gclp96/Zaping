@@ -480,6 +480,7 @@ const {
 const {
   purchaseToReceive,
   receiptAuthority,
+  receiptDestination,
   receiptAuthorityError,
   retryReceiptAuthority,
   receiptFormItems,
@@ -1350,6 +1351,7 @@ async function loadPageData() {
         isOpen={purchaseToReceive !== null || createdReceipt !== null}
         purchase={purchaseToReceive}
         receiptAuthority={receiptAuthority}
+        destination={receiptDestination}
         receiptAuthorityError={receiptAuthorityError}
         onRetryAuthority={retryReceiptAuthority}
         items={receiptFormItems}

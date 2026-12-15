@@ -5,18 +5,66 @@ import { createPurchaseReceiptRequestHash } from '../../purchases-receipts/purch
 import { requireTransaction } from './inventory-compatibility-projection.service';
 import {
   normalizePhysicalRequest,
+  isLegacyPosition,
+  positionIdentity,
+  PositionKey,
   PhysicalRequest,
   requirePhysical,
 } from './physical-inventory.contract';
 import { storedExpirationDay } from './physical-expiration-policy';
+import {
+  isReceiptDestinationAuthorized,
+  normalizeReceiptDestination,
+  ReceiptDestinationAuthorization,
+} from '../../purchases-receipts/purchase-receipt-location';
 
 export type PurchaseReceiptCreditInput = {
   companyId: string;
   actorId: string;
   receiptId: string;
   idempotencyKey: string;
+  destinationAuthorization?: ReceiptDestinationAuthorization;
 };
-export type PurchaseReceiptCreditContext = { request: PhysicalRequest };
+export type PurchaseReceiptCreditContext = {
+  request: PhysicalRequest;
+};
+
+const localizedCredits = new WeakMap<
+  PurchaseReceiptCreditContext,
+  {
+    tx: Prisma.TransactionClient;
+    companyId: string;
+    quantities: ReadonlyMap<string, number>;
+  }
+>();
+
+export function requireLocalizedReceiptCredit(
+  tx: Prisma.TransactionClient,
+  context: PurchaseReceiptCreditContext,
+  companyId: string,
+  key: PositionKey,
+  delta?: number,
+): void {
+  const grant = localizedCredits.get(context);
+
+  requirePhysical(
+    grant &&
+      grant.tx === tx &&
+      grant.companyId === companyId &&
+      key.state === 'AVAILABLE' &&
+      !isLegacyPosition(key),
+    'PHYSICAL_EFFECT_MISMATCH',
+  );
+
+  const quantity = grant.quantities.get(positionIdentity(key));
+
+  requirePhysical(
+    quantity !== undefined &&
+      quantity > 0 &&
+      (delta === undefined || delta === quantity),
+    'PHYSICAL_EFFECT_MISMATCH',
+  );
+}
 
 // Only PhysicalInventoryService consumes this context, never a request-supplied
 // flag/hash/date. The receipt orchestration has already acquired Purchase first;
@@ -45,9 +93,15 @@ export async function authorizePurchaseReceiptCredit(
   // claim and items; committed receipts cannot be reused as new credit permits.
   // Compare using PostgreSQL's xid8 -> xid cast, matching xmin's 32-bit type.
   const [proof] = await tx.$queryRaw<
-    { purchaseId: string; current: boolean }[]
+    {
+      purchaseId: string;
+      warehouseId: string | null;
+      storageLocationId: string | null;
+      current: boolean;
+    }[]
   >(Prisma.sql`
-    SELECT r."purchaseId", r.xmin=pg_current_xact_id()::xid
+    SELECT r."purchaseId", r."warehouseId", r."storageLocationId",
+      r.xmin=pg_current_xact_id()::xid
       AND c.xmin=pg_current_xact_id()::xid
       AND EXISTS (SELECT 1 FROM "PurchaseReceiptItem" i WHERE i."receiptId"=r.id AND i."companyId"=r."companyId")
       AND NOT EXISTS (SELECT 1 FROM "PurchaseReceiptItem" i WHERE i."receiptId"=r.id AND (i."companyId"<>r."companyId" OR i.xmin<>pg_current_xact_id()::xid)) AS current
@@ -57,6 +111,21 @@ export async function authorizePurchaseReceiptCredit(
     WHERE r.id=${input.receiptId} AND r."companyId"=${input.companyId}
   `);
   requirePhysical(proof?.current, 'PHYSICAL_EFFECT_MISMATCH');
+
+  const destination = normalizeReceiptDestination(proof);
+
+  if (destination) {
+    requirePhysical(
+      isReceiptDestinationAuthorized(
+        tx,
+        input.companyId,
+        input.actorId,
+        destination,
+        input.destinationAuthorization,
+      ),
+      'INVENTORY_TENANT_MISMATCH',
+    );
+  }
   await tx.$queryRaw(
     Prisma.sql`SELECT id FROM "Purchase" WHERE id=${proof.purchaseId} AND "companyId"=${input.companyId} FOR UPDATE`,
   );
@@ -111,6 +180,21 @@ export async function authorizePurchaseReceiptCredit(
       'PHYSICAL_EFFECT_MISMATCH',
     );
   }
+  requirePhysical(
+    JSON.stringify(normalizeReceiptDestination(receipt)) ===
+      JSON.stringify(destination),
+    'PHYSICAL_EFFECT_MISMATCH',
+  );
+
+  if (destination) {
+    requirePhysical(
+      receipt.items.every(
+        (item) => item.product.inventoryTracking === 'QUANTITY',
+      ),
+      'INVALID_PHYSICAL_REQUEST',
+    );
+  }
+
   const documentType = receipt.supplierDocumentType;
   requirePhysical(
     documentType === null ||
@@ -123,6 +207,7 @@ export async function authorizePurchaseReceiptCredit(
   );
   const dto: CreatePurchaseReceiptDto = {
     purchaseId: receipt.purchaseId,
+    ...(destination ?? {}),
     notes: receipt.notes ?? undefined,
     supplierDocumentType: (documentType ??
       undefined) as CreatePurchaseReceiptDto['supplierDocumentType'],
@@ -163,31 +248,52 @@ export async function authorizePurchaseReceiptCredit(
     (i) => i.product.inventoryTracking === 'QUANTITY',
   );
   requirePhysical(quantityItems.length > 0, 'PHYSICAL_EFFECT_MISMATCH');
-  return {
-    request: normalizePhysicalRequest({
-      companyId: input.companyId,
-      actorId: input.actorId,
-      origin: {
-        type: 'PURCHASE_RECEIPT',
-        id: receipt.id,
-        operation: 'RECEIVE_QUANTITY',
-      },
-      operation: {
-        kind: 'CREDIT',
-        credits: quantityItems.map((i) => ({
-          target: {
-            productId: i.productId,
-            inventoryBatchId: i.batchId,
-            state: 'AVAILABLE',
-            contextType: null,
-            contextId: null,
-            ...(i.batchId === null && i.expirationDate
-              ? { expirationDate: storedExpirationDay(i.expirationDate) }
-              : {}),
-          },
+  const request = normalizePhysicalRequest({
+    companyId: input.companyId,
+    actorId: input.actorId,
+    origin: {
+      type: 'PURCHASE_RECEIPT',
+      id: receipt.id,
+      operation: 'RECEIVE_QUANTITY',
+    },
+    operation: {
+      kind: 'CREDIT',
+      credits: quantityItems.map((i) => {
+        const baseTarget = {
+          productId: i.productId,
+          inventoryBatchId: i.batchId,
+          state: 'AVAILABLE' as const,
+          contextType: null,
+          contextId: null,
+          ...(i.batchId === null && i.expirationDate
+            ? { expirationDate: storedExpirationDay(i.expirationDate) }
+            : {}),
+        };
+
+        return {
+          target: destination ? { ...baseTarget, ...destination } : baseTarget,
           quantity: i.quantityReceived,
-        })),
-      },
-    }),
-  };
+        };
+      }),
+    },
+  });
+
+  const context: PurchaseReceiptCreditContext = { request };
+
+  if (destination) {
+    requirePhysical(request.operation.kind === 'CREDIT');
+
+    localizedCredits.set(context, {
+      tx,
+      companyId: input.companyId,
+      quantities: new Map(
+        request.operation.credits.map((credit) => [
+          positionIdentity(credit.target),
+          credit.quantity,
+        ]),
+      ),
+    });
+  }
+
+  return context;
 }
